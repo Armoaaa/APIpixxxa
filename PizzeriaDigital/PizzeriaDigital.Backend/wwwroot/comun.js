@@ -110,7 +110,8 @@ async function llamarApi(
     cache: 'no-store',
 
     headers: {
-      'Content-Type': 'application/json'
+      'Content-Type': 'application/json',
+      ...(sessionStorage.getItem('pizzeria-token') ? { Authorization: 'Bearer ' + sessionStorage.getItem('pizzeria-token') } : {})
     }
 
   };

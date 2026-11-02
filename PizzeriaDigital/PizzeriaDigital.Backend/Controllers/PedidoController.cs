@@ -1,7 +1,7 @@
 using Microsoft.AspNetCore.Mvc;
 using PizzeriaDigital.Backend.Repositorios;
-using PizzeriaDigital.Backend.Servicios;
 using PizzeriaDigital.Shared.Models;
+using PizzeriaDigital.Backend.Servicios;
 
 namespace PizzeriaDigital.Backend.Controllers;
 
@@ -11,20 +11,25 @@ public class PedidoController : ControllerBase
 {
     private readonly PedidoRepository _pedidoRepository;
     private readonly OrquestadorPedidos _orquestadorPedidos;
+    private readonly SesionService _sesiones;
 
     public PedidoController(
         PedidoRepository pedidoRepository,
-        OrquestadorPedidos orquestadorPedidos)
+        OrquestadorPedidos orquestadorPedidos,
+        SesionService sesiones)
     {
         _pedidoRepository = pedidoRepository;
         _orquestadorPedidos = orquestadorPedidos;
+        _sesiones = sesiones;
     }
 
     [HttpPost]
     public async Task<ActionResult<Pedido>> Crear([FromBody] Pedido pedido)
     {
+        int? clienteAutenticado = ClienteActual();
+        if (clienteAutenticado is null) return Unauthorized(new { mensaje = "Iniciá sesión para confirmar y ver tus pedidos." });
         Pedido nuevoPedido = await _pedidoRepository.Crear(
-            pedido.ClienteId,
+            clienteAutenticado.Value,
             pedido.Items);
 
         return CreatedAtAction(
@@ -36,6 +41,8 @@ public class PedidoController : ControllerBase
     [HttpGet("{id:int}")]
     public async Task<ActionResult<Pedido>> Obtener(int id)
     {
+        int? clienteAutenticado = ClienteActual();
+        if (clienteAutenticado is null) return Unauthorized(new { mensaje = "Iniciá sesión para consultar tus pedidos." });
         Pedido? pedido = await _pedidoRepository.Obtener(id);
 
         if (pedido == null)
@@ -43,6 +50,8 @@ public class PedidoController : ControllerBase
             return NotFound();
         }
 
-        return Ok(pedido);
+        return pedido.ClienteId != clienteAutenticado ? NotFound() : Ok(pedido);
     }
+
+    private int? ClienteActual() => _sesiones.ClienteId(Request.Headers.Authorization.ToString().Replace("Bearer ", "", StringComparison.OrdinalIgnoreCase));
 }

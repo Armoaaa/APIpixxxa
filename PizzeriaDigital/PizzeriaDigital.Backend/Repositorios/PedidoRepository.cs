@@ -129,6 +129,22 @@ public class PedidoRepository
         return pedido;
     }
 
+    public async Task<List<Pedido>> ObtenerDeCliente(int clienteId)
+    {
+        var ids = new List<int>();
+        await using (var conexion = new MySqlConnection(_connectionString))
+        {
+            await conexion.OpenAsync();
+            await using var comando = new MySqlCommand("SELECT Id FROM Pedido WHERE ClienteId = @id ORDER BY FechaCreacion DESC", conexion);
+            comando.Parameters.AddWithValue("@id", clienteId);
+            await using var reader = await comando.ExecuteReaderAsync();
+            while (await reader.ReadAsync()) ids.Add(reader.GetInt32(0));
+        }
+        var pedidos = new List<Pedido>();
+        foreach (var id in ids) { var pedido = await Obtener(id); if (pedido is not null) pedidos.Add(pedido); }
+        return pedidos;
+    }
+
     public async Task ActualizarEstado(
         int id,
         EstadoPedido nuevoEstado)

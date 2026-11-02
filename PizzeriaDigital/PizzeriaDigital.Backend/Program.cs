@@ -25,6 +25,7 @@ builder.Services.AddSingleton<ClienteRepository>();
 builder.Services.AddSingleton<PedidoRepository>();
 
 builder.Services.AddSingleton<OrquestadorPedidos>();
+builder.Services.AddSingleton<PizzeriaDigital.Backend.Servicios.SesionService>();
 
 var app = builder.Build();
 

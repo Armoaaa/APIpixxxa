@@ -26,6 +26,18 @@ CREATE TABLE Cliente
     PRIMARY KEY (Id)
 );
 
+-- Cuenta de acceso asociada a cada cliente.
+CREATE TABLE CuentaCliente
+(
+    ClienteId INT NOT NULL,
+    Email VARCHAR(254) NOT NULL,
+    PasswordHash CHAR(64) NOT NULL,
+    PRIMARY KEY (ClienteId),
+    UNIQUE KEY UX_CuentaCliente_Email (Email),
+    CONSTRAINT FK_CuentaCliente_Cliente FOREIGN KEY (ClienteId)
+        REFERENCES Cliente(Id) ON DELETE CASCADE ON UPDATE CASCADE
+);
+
 
 -- ============================================================
 -- TABLA: Pizza
@@ -201,6 +213,65 @@ BEGIN
     FROM Cliente
     WHERE Id = LAST_INSERT_ID();
 
+END //
+
+DELIMITER ;
+
+-- ============================================================
+-- PROCEDIMIENTO: RegistrarCliente
+-- Crea el perfil y sus datos de acceso en una sola operación.
+-- ============================================================
+
+DELIMITER //
+
+CREATE PROCEDURE RegistrarCliente
+(
+    IN p_Nombre VARCHAR(150),
+    IN p_Email VARCHAR(254),
+    IN p_Password VARCHAR(255),
+    IN p_Telefono VARCHAR(50),
+    IN p_Direccion VARCHAR(250)
+)
+BEGIN
+    DECLARE v_ClienteId INT;
+
+    START TRANSACTION;
+
+    INSERT INTO Cliente (Nombre, Telefono, Direccion)
+    VALUES (p_Nombre, COALESCE(p_Telefono, ''), p_Direccion);
+
+    SET v_ClienteId = LAST_INSERT_ID();
+
+    INSERT INTO CuentaCliente (ClienteId, Email, PasswordHash)
+    VALUES (v_ClienteId, LOWER(TRIM(p_Email)), SHA2(p_Password, 256));
+
+    COMMIT;
+
+    SELECT Id, Nombre, Telefono, Direccion
+    FROM Cliente
+    WHERE Id = v_ClienteId;
+END //
+
+DELIMITER ;
+
+-- ============================================================
+-- PROCEDIMIENTO: IniciarSesion
+-- Busca el cliente usando el correo y la contraseña ingresados.
+-- ============================================================
+
+DELIMITER //
+
+CREATE PROCEDURE IniciarSesion
+(
+    IN p_Email VARCHAR(254),
+    IN p_Password VARCHAR(255)
+)
+BEGIN
+    SELECT c.Id, c.Nombre, c.Telefono, c.Direccion
+    FROM CuentaCliente cc
+    INNER JOIN Cliente c ON c.Id = cc.ClienteId
+    WHERE cc.Email = LOWER(TRIM(p_Email))
+      AND cc.PasswordHash = SHA2(p_Password, 256);
 END //
 
 DELIMITER ;

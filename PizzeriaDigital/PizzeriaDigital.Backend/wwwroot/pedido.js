@@ -5,7 +5,8 @@
 // =====================================================
 
 let menu = [];            // las pizzas disponibles (para mostrar nombre y precio)
-let clienteId = null;     // se completa cuando el cliente guarda sus datos
+let clienteId = null;
+let modoRegistro = false;
 
 // ---------- Carrito ----------
 
@@ -41,8 +42,7 @@ function mostrarCarrito() {
   obtener('contador-carrito').textContent = cantidad;
   obtener('total-carrito').textContent = formatearPrecio(total);
 
-  // Para confirmar hace falta tener pizzas Y haber guardado los datos del cliente.
-  obtener('boton-confirmar').disabled = cantidad === 0 || clienteId === null;
+  obtener('boton-confirmar').disabled = cantidad === 0;
 
   // Botones − y + de cada fila
   document.querySelectorAll('[data-quitar]').forEach(boton => {
@@ -59,32 +59,63 @@ function cambiarYMostrar(pizzaId, diferencia) {
   mostrarCarrito();
 }
 
-// ---------- Paso 1: guardar los datos del cliente ----------
+// ---------- Cuenta ----------
 
-obtener('formulario-cliente').addEventListener('submit', async evento => {
+obtener('alternar-acceso').addEventListener('click', () => {
+  modoRegistro = !modoRegistro;
+  obtener('campos-registro').hidden = !modoRegistro;
+  obtener('cliente-nombre').required = modoRegistro;
+  obtener('cliente-direccion').required = modoRegistro;
+  obtener('titulo-acceso').textContent = modoRegistro ? 'Crear tu cuenta' : 'Ingresá a tu cuenta';
+  obtener('boton-acceso').innerHTML = modoRegistro ? 'Crear cuenta <span>→</span>' : 'Iniciar sesión <span>→</span>';
+  obtener('alternar-acceso').textContent = modoRegistro ? 'Ya tengo una cuenta' : 'Crear una cuenta';
+  obtener('cliente-password').autocomplete = modoRegistro ? 'new-password' : 'current-password';
+});
+
+obtener('formulario-acceso').addEventListener('submit', async evento => {
   evento.preventDefault();   // evita que la página se recargue
   const aviso = obtener('resultado-cliente');
-  mostrarMensaje(aviso, 'Guardando tus datos...', true);
+  mostrarMensaje(aviso, modoRegistro ? 'Creando tu cuenta...' : 'Iniciando sesión...', true);
 
   try {
-    const cliente = await llamarApi('/clientes', 'POST', {
-      nombre: obtener('cliente-nombre').value.trim(),
-      telefono: obtener('cliente-telefono').value.trim(),
-      direccion: obtener('cliente-direccion').value.trim()
+    const sesion = await llamarApi('/acceso/' + (modoRegistro ? 'registro' : 'login'), 'POST', {
+      email: obtener('cliente-email').value.trim(), password: obtener('cliente-password').value,
+      ...(modoRegistro ? { nombre: obtener('cliente-nombre').value.trim(), telefono: obtener('cliente-telefono').value.trim(), direccion: obtener('cliente-direccion').value.trim() } : {})
     });
-
-    clienteId = cliente.id;
-    mostrarMensaje(aviso, 'Cliente #' + cliente.id + ' listo. Ya podes confirmar el pedido.', true);
+    sessionStorage.setItem('pizzeria-token', sesion.token);
+    clienteId = sesion.cliente?.id || sesion.clienteId;
+    mostrarMensaje(aviso, 'Sesión iniciada. Ya podés confirmar pedidos.', true);
+    obtener('cerrar-sesion').hidden = false;
+    obtener('alternar-acceso').hidden = true;
+    obtener('formulario-acceso').querySelectorAll('input, #boton-acceso').forEach(control => control.disabled = true);
+    cargarMisPedidos();
     mostrarCarrito();
   } catch (error) {
     mostrarMensaje(aviso, error.message, false);
   }
 });
 
+obtener('cerrar-sesion').addEventListener('click', () => { sessionStorage.removeItem('pizzeria-token'); location.reload(); });
+
+async function cargarMisPedidos() {
+  if (!sessionStorage.getItem('pizzeria-token')) return;
+  try {
+    const pedidos = await llamarApi('/acceso/pedidos');
+    obtener('lista-pedidos').innerHTML = pedidos.length ? pedidos.map(p => `<div class="cart-row"><strong>Pedido #${p.id}</strong><small>${nombreDelEstado(p.estado)} · ${formatearPrecio(p.total)}</small><button class="text-link" type="button" data-ver-pedido="${p.id}">Ver estado</button></div>`).join('') : 'Todavía no tenés pedidos.';
+    document.querySelectorAll('[data-ver-pedido]').forEach(b => b.addEventListener('click', () => consultarPedido(Number(b.dataset.verPedido))));
+  } catch { sessionStorage.removeItem('pizzeria-token'); }
+}
+
 // ---------- Paso 2: confirmar el pedido ----------
 
 obtener('boton-confirmar').addEventListener('click', async () => {
   const aviso = obtener('resultado-pedido');
+  if (!sessionStorage.getItem('pizzeria-token')) {
+    mostrarMensaje(aviso, 'Iniciá sesión o creá una cuenta para confirmar y ver tus pedidos.', false);
+    obtener('formulario-acceso').scrollIntoView({ behavior: 'smooth', block: 'center' });
+    obtener('cliente-email').focus();
+    return;
+  }
   mostrarMensaje(aviso, 'Enviando pedido a la cocina...', true);
 
   try {
@@ -103,10 +134,16 @@ obtener('boton-confirmar').addEventListener('click', async () => {
     obtener('numero-pedido').value = pedido.id;
     mostrarSeguimiento(pedido);
     obtener('seguimiento').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    cargarMisPedidos();
   } catch (error) {
     mostrarMensaje(aviso, error.message, false);
   }
 });
+
+async function consultarPedido(numero) {
+  try { const pedido = await llamarApi('/pedidos/' + numero); obtener('numero-pedido').value = numero; mostrarSeguimiento(pedido); obtener('seguimiento').scrollIntoView({ behavior: 'smooth' }); }
+  catch (error) { mostrarMensaje(obtener('resultado-pedido'), error.message, false); }
+}
 
 // ---------- Seguimiento de un pedido ----------
 
@@ -145,21 +182,6 @@ obtener('formulario-seguimiento').addEventListener('submit', async evento => {
   }
 });
 
-// ---------- Buscar un cliente por su número ----------
-
-obtener('formulario-buscar-cliente').addEventListener('submit', async evento => {
-  evento.preventDefault();
-  const aviso = obtener('resultado-buscar-cliente');
-
-  try {
-    const numero = Number(obtener('numero-cliente').value);
-    const cliente = await llamarApi('/clientes/' + numero);
-    mostrarMensaje(aviso, cliente.nombre + ' · ' + cliente.direccion, true);
-  } catch (error) {
-    mostrarMensaje(aviso, error.message, false);
-  }
-});
-
 // ---------- Inicio ----------
 
 async function iniciar() {
@@ -177,6 +199,11 @@ async function iniciar() {
 
   actualizarContadorNav();
   mostrarCarrito();
+  if (sessionStorage.getItem('pizzeria-token')) {
+    obtener('cerrar-sesion').hidden = false; obtener('alternar-acceso').hidden = true;
+    obtener('formulario-acceso').querySelectorAll('input, #boton-acceso').forEach(control => control.disabled = true);
+    obtener('resultado-cliente').textContent = 'Ya iniciaste sesión.'; cargarMisPedidos();
+  }
 }
 
 iniciar();

@@ -35,12 +35,18 @@
       </div>
 
       <div class="order-layout">
-        <form id="formulario-cliente" class="panel form-panel">
-          <div class="panel-title"><span class="step">1</span><div><h3>Tus datos</h3><p>Para saber donde llega.</p></div></div>
-          <label>Nombre<input id="cliente-nombre" required maxlength="80" placeholder="Como te llamamos?"></label>
-          <label>Telefono <span class="optional">opcional</span><input id="cliente-telefono" maxlength="30" placeholder="11 5555 0000"></label>
-          <label>Direccion<input id="cliente-direccion" required maxlength="160" placeholder="Calle, numero y localidad"></label>
-          <button class="button button-dark" type="submit">Guardar datos <span>→</span></button>
+        <form id="formulario-acceso" class="panel form-panel">
+          <div class="panel-title"><span class="step">1</span><div><h3 id="titulo-acceso">Ingresá a tu cuenta</h3><p>Accedé para confirmar y consultar tus pedidos.</p></div></div>
+          <div id="campos-registro" hidden>
+            <label>Nombre<input id="cliente-nombre" maxlength="80" placeholder="Como te llamamos?"></label>
+            <label>Telefono<input id="cliente-telefono" maxlength="30" placeholder="11 5555 0000"></label>
+            <label>Direccion<input id="cliente-direccion" maxlength="160" placeholder="Calle, numero y localidad"></label>
+          </div>
+          <label>Correo<input id="cliente-email" type="email" required autocomplete="email" placeholder="tu@correo.com"></label>
+          <label>Contraseña<input id="cliente-password" type="password" required minlength="8" autocomplete="current-password" placeholder="Al menos 8 caracteres"></label>
+          <button class="button button-dark" type="submit" id="boton-acceso">Iniciar sesión <span>→</span></button>
+          <button class="text-link" type="button" id="alternar-acceso">Crear una cuenta</button>
+          <button class="text-link" type="button" id="cerrar-sesion" hidden>Cerrar sesión</button>
           <p id="resultado-cliente" class="form-result" role="status"></p>
         </form>
 
@@ -71,14 +77,7 @@
         <div id="resultado-seguimiento" class="tracking-result"><span class="tracking-icon">◎</span><span>Tu estado aparecera aqui.</span></div>
       </div>
 
-      <div class="panel lookup-panel">
-        <div class="panel-title"><div><h3>Consultar cliente</h3><p>Recupera los datos por su numero.</p></div></div>
-        <form id="formulario-buscar-cliente" class="inline-form">
-          <input id="numero-cliente" type="number" min="1" required placeholder="Numero de cliente">
-          <button class="button button-light" type="submit">Buscar <span>→</span></button>
-        </form>
-        <div id="resultado-buscar-cliente" class="form-result" role="status"></div>
-      </div>
+      <div class="panel lookup-panel"><div class="panel-title"><div><h3>Mis pedidos</h3><p>Tu historial asociado a esta cuenta.</p></div></div><div id="lista-pedidos" class="tracking-result">Iniciá sesión para ver tu historial.</div></div>
     </section>
   </main>
 

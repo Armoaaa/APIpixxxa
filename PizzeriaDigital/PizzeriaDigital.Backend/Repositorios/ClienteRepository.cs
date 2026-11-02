@@ -76,4 +76,47 @@ public class ClienteRepository
             Direccion = reader.GetString("Direccion")
         };
     }
+
+    public async Task<Cliente> Registrar(string nombre, string email, string password, string? telefono, string direccion)
+    {
+        await using MySqlConnection conexion = new MySqlConnection(_connectionString);
+        await conexion.OpenAsync();
+
+        await using MySqlCommand comando = new MySqlCommand("RegistrarCliente", conexion);
+        comando.CommandType = CommandType.StoredProcedure;
+        comando.Parameters.AddWithValue("@p_Nombre", nombre);
+        comando.Parameters.AddWithValue("@p_Email", email);
+        comando.Parameters.AddWithValue("@p_Password", password);
+        comando.Parameters.AddWithValue("@p_Telefono", telefono ?? string.Empty);
+        comando.Parameters.AddWithValue("@p_Direccion", direccion);
+
+        await using MySqlDataReader reader = await comando.ExecuteReaderAsync();
+        if (!await reader.ReadAsync()) throw new Exception("No se pudo crear la cuenta.");
+        return LeerCliente(reader);
+    }
+
+    public async Task<Cliente?> IniciarSesion(string email, string password)
+    {
+        await using MySqlConnection conexion = new MySqlConnection(_connectionString);
+        await conexion.OpenAsync();
+
+        await using MySqlCommand comando = new MySqlCommand("IniciarSesion", conexion);
+        comando.CommandType = CommandType.StoredProcedure;
+        comando.Parameters.AddWithValue("@p_Email", email);
+        comando.Parameters.AddWithValue("@p_Password", password);
+
+        await using MySqlDataReader reader = await comando.ExecuteReaderAsync();
+        return await reader.ReadAsync() ? LeerCliente(reader) : null;
+    }
+
+    private static Cliente LeerCliente(MySqlDataReader reader)
+    {
+        return new Cliente
+        {
+            Id = reader.GetInt32("Id"),
+            Nombre = reader.GetString("Nombre"),
+            Telefono = reader.GetString("Telefono"),
+            Direccion = reader.GetString("Direccion")
+        };
+    }
 }
