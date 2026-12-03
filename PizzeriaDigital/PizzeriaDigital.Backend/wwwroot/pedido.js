@@ -129,7 +129,7 @@ obtener('boton-confirmar').addEventListener('click', async () => {
 
     mostrarMensaje(
       aviso,
-      `Pedido #${pedido.id} recibido. Estado: ${nombreDelEstado(pedido.estado)}.`,
+      `Pedido #${pedido.id} recibido. Estado: ${nombreDelEstadoPedido(pedido)}.`,
       true);
     guardarCarrito([]);
     actualizarContadorNav();
@@ -155,9 +155,9 @@ function nombreDelEstadoPedido(pedido) {
     return 'Con error';
   }
   if (pedido.estado === 0) {
-    return pedido.confirmadoPorAdmin
-      ? 'Confirmado; esperando Cocina'
-      : 'Pendiente de confirmacion del administrador';
+    return pedido.enviadoACocina
+      ? 'Esperando respuesta de Cocina'
+      : 'Pendiente de envio a Cocina';
   }
   return nombreDelEstado(pedido.estado);
 }

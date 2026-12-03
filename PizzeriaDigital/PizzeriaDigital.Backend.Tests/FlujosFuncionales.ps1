@@ -58,8 +58,8 @@ $pedido = Invoke-PizzeriaApi $clienteSession "POST" "/api/pedidos" @{
     })
 }
 $pedidoPendiente = Invoke-PizzeriaApi $clienteSession "GET" "/api/pedidos/$($pedido.id)" $null
-if ($pedidoPendiente.confirmadoPorAdmin) {
-    throw "El pedido del cliente debería esperar confirmación administrativa."
+if (-not $pedidoPendiente.enviadoACocina) {
+    throw "El pedido del cliente no fue enviado directamente a Cocina."
 }
 $historial = Invoke-PizzeriaApi $clienteSession "GET" "/api/pedidos/mios" $null
 $pedidoGuardado = @($historial | Where-Object { $_.id -eq $pedido.id }) | Select-Object -First 1
@@ -87,11 +87,6 @@ $pedidosAdmin = Invoke-PizzeriaApi $adminSession "GET" "/api/pedidos/administrac
 if (-not (@($pedidosAdmin | Where-Object { $_.id -eq $pedido.id }))) {
     throw "El pedido del cliente no apareció en el panel administrativo."
 }
-$confirmado = Invoke-PizzeriaApi $adminSession "POST" "/api/pedidos/$($pedido.id)/confirmar" $null
-if (-not $confirmado.confirmadoPorAdmin) {
-    throw "El administrador no pudo confirmar el pedido del cliente."
-}
-
 $pedidoAdmin = Invoke-PizzeriaApi $adminSession "POST" "/api/pedidos/administracion" @{
     clienteId = $cuenta.id
     items = @(@{
@@ -99,8 +94,8 @@ $pedidoAdmin = Invoke-PizzeriaApi $adminSession "POST" "/api/pedidos/administrac
         cantidad = 1
     })
 }
-if (-not $pedidoAdmin.confirmadoPorAdmin) {
-    throw "El pedido dado de alta por el administrador no quedó confirmado."
+if (-not $pedidoAdmin.enviadoACocina) {
+    throw "El pedido dado de alta por el administrador no se envió a Cocina."
 }
 
 $nombrePizza = "Pizza funcional $suffix"

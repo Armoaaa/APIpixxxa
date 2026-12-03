@@ -224,12 +224,6 @@ static async Task MonitorearPedidoAsync(HttpClient http, int pedidoId, JsonSeria
 
             if (pedido is null) continue;
 
-            if (!pedido.ConfirmadoPorAdmin)
-            {
-                Console.WriteLine("  ⏳ El pedido está pendiente de confirmación del administrador.");
-                return;
-            }
-
             if (pedido.Estado != ultimoEstado)
             {
                 Console.WriteLine($"  📦 Estado: {pedido.Estado}");

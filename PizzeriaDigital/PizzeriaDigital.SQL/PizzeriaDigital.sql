@@ -461,7 +461,7 @@ CREATE PROCEDURE CrearPedido
 (
     IN p_ClienteId INT,
     IN p_Items JSON,
-    IN p_ConfirmadoPorAdmin BOOLEAN
+    IN p_EnviadoACocina BOOLEAN
 )
 BEGIN
 
@@ -549,7 +549,7 @@ BEGIN
         UTC_TIMESTAMP(),
         0,
         FALSE,
-        p_ConfirmadoPorAdmin,
+        p_EnviadoACocina,
         NULL
     );
 
@@ -621,7 +621,7 @@ BEGIN
         p.ClienteId,
         p.FechaCreacion,
         p.Estado,
-        p.ConfirmadoPorAdmin,
+        p.ConfirmadoPorAdmin AS EnviadoACocina,
         p.ConError,
         p.UltimoError,
 
@@ -679,7 +679,7 @@ BEGIN
         p.ClienteId,
         p.FechaCreacion,
         p.Estado,
-        p.ConfirmadoPorAdmin,
+        p.ConfirmadoPorAdmin AS EnviadoACocina,
         p.ConError,
         p.UltimoError,
         ip.PizzaId,
@@ -712,7 +712,7 @@ BEGIN
         c.Email AS ClienteEmail,
         p.FechaCreacion,
         p.Estado,
-        p.ConfirmadoPorAdmin,
+        p.ConfirmadoPorAdmin AS EnviadoACocina,
         p.ConError,
         p.UltimoError,
         ip.PizzaId,

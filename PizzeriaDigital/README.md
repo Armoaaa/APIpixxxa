@@ -32,10 +32,9 @@ WHERE Email = 'admin@pizzeria.local';
 ```
 
 El panel de administración del catálogo permite agregar pizzas, revisar y
-confirmar pedidos de clientes y dar de alta un pedido para un cliente registrado.
-Los pedidos creados por clientes quedan pendientes hasta que el administrador
-los confirma desde el panel; entonces se envían a Cocina. Los pedidos creados
-por el administrador para un cliente se confirman al darlos de alta.
+dar de alta un pedido para un cliente registrado. Los pedidos de clientes y los
+creados desde el panel se envían directamente a Cocina; el servicio confirma su
+recepción y luego comienza la preparación.
 
 Al instalar una base nueva, ejecutá el script SQL actualizado. Si ya tenés una
 base creada anteriormente, ejecutá `PizzeriaDigital.SQL/ActualizarPedidos.sql`
@@ -80,8 +79,8 @@ variables `PIZZERIA_ADMIN_EMAIL` y `PIZZERIA_ADMIN_PASSWORD`; luego ejecutá:
 .\PizzeriaDigital.Backend.Tests\FlujosFuncionales.ps1
 ```
 
-El guion crea una cuenta y un pedido pendiente, verifica su historial y horarios,
-inicia sesión como administrador y confirma el pedido. También registra un
+El guion crea una cuenta y un pedido enviado directamente a Cocina, verifica su
+historial y horarios. Después inicia sesión como administrador, registra otro
 pedido desde el panel y agrega una pizza al catálogo.
 
 ## Cómo correrlo (4 terminales, en este orden)
@@ -119,13 +118,12 @@ en Postman. Las rutas administrativas de pedidos están documentadas en
 dotnet run --project PizzeriaDigital.Cliente -- --demo
 ```
 
-Registra un cliente de prueba y arma un pedido automáticamente. Para procesarlo,
-un administrador debe confirmarlo desde el panel.
+Registra un cliente de prueba y envía el pedido directamente a Cocina.
 
 ## Flujo normal y validaciones
 
 Con Cocina, Reparto y Backend ejecutándose, hacé un pedido desde la web o desde
-el Cliente. Un administrador lo confirma desde el panel; Cocina lo prepara y
+el Cliente. Cocina lo recibe y confirma automáticamente; luego lo prepara y
 Reparto lo entrega. El estado avanza de `EsperaConfirmacion` a `EnPreparacion`,
 `EnViaje` y `Entregado`.
 

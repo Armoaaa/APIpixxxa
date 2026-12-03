@@ -12,7 +12,7 @@ public class Pedido
     public DateTime FechaCreacion { get; init; }
     public EstadoPedido Estado { get; set; }
     public decimal Total => Items.Sum(i => i.Subtotal);
-    public bool ConfirmadoPorAdmin { get; init; }
+    public bool EnviadoACocina { get; init; }
     public string? ClienteNombre { get; init; }
     public string? ClienteEmail { get; init; }
 

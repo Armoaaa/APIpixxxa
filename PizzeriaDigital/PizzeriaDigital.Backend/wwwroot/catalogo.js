@@ -224,9 +224,11 @@ async function cargarPedidosAdministrador() {
     lista.innerHTML = pedidos.map(pedido => {
       const estado = pedido.conError
         ? 'Con error'
-        : (pedido.estado === 0 && pedido.confirmadoPorAdmin
-          ? 'Confirmado; esperando Cocina'
-          : (['Pendiente de confirmación', 'En preparación', 'En viaje', 'Entregado'][pedido.estado]
+        : (pedido.estado === 0
+          ? (pedido.enviadoACocina
+            ? 'Esperando respuesta de Cocina'
+            : 'Pendiente de envío a Cocina')
+          : (['', 'En preparación', 'En viaje', 'Entregado'][pedido.estado]
             || 'Estado desconocido'));
       const productos = pedido.items.map(item =>
         `<li>${escapeHtml(item.nombrePizza)} × ${item.cantidad}</li>`
@@ -234,44 +236,16 @@ async function cargarPedidosAdministrador() {
       const detalleError = pedido.conError
         ? `<p class="form-result">Error: ${escapeHtml(pedido.ultimoError)}</p>`
         : '';
-      const botonConfirmar = pedido.estado === 0 &&
-          !pedido.conError &&
-          !pedido.confirmadoPorAdmin
-        ? `<button class="button button-dark" type="button" data-confirmar-pedido="${pedido.id}">Confirmar pedido</button>`
-        : '';
-
       return `
         <article class="admin-order-card">
           <h3>Pedido #${pedido.id} · ${escapeHtml(pedido.clienteNombre || 'Cliente')}</h3>
           <p>${escapeHtml(pedido.clienteEmail || '')} · ${new Date(pedido.fechaCreacion).toLocaleString('es-AR')}</p>
-          <p>Estado: ${escapeHtml(estado)}${pedido.confirmadoPorAdmin && !pedido.conError ? ' · Confirmado' : ''}</p>
+          <p>Estado: ${escapeHtml(estado)}</p>
           <ul>${productos}</ul>
           <p>Total: ${formatearPrecio(pedido.total)}</p>
           ${detalleError}
-          ${botonConfirmar}
         </article>`;
     }).join('');
-
-    lista.querySelectorAll('[data-confirmar-pedido]').forEach(boton => {
-      boton.addEventListener('click', async () => {
-        const pedidoId = Number(boton.dataset.confirmarPedido);
-        boton.disabled = true;
-        try {
-          await llamarApi(`/pedidos/${pedidoId}/confirmar`, 'POST');
-          mostrarMensaje(
-            obtener('resultado-confirmacion-admin'),
-            `Pedido #${pedidoId} confirmado y enviado a Cocina.`,
-            true);
-          await cargarPedidosAdministrador();
-        } catch (error) {
-          mostrarMensaje(
-            obtener('resultado-confirmacion-admin'),
-            error.message,
-            false);
-          boton.disabled = false;
-        }
-      });
-    });
   } catch (error) {
     lista.innerHTML = `<p class="form-result">${escapeHtml(error.message)}</p>`;
   }
@@ -298,7 +272,7 @@ async function crearPedidoAdministrador(evento) {
     return;
   }
 
-  mostrarMensaje(aviso, 'Creando y confirmando el pedido...', true);
+  mostrarMensaje(aviso, 'Creando y enviando el pedido a Cocina...', true);
   try {
     const pedido = await llamarApi('/pedidos/administracion', 'POST', {
       clienteId,

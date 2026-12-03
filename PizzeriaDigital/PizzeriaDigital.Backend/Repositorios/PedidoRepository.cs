@@ -19,7 +19,7 @@ public class PedidoRepository
     public async Task<Pedido> Crear(
         int clienteId,
         List<ItemPedido> items,
-        bool confirmadoPorAdmin = false,
+        bool enviadoACocina = false,
         CancellationToken cancellationToken = default)
     {
         await using MySqlConnection conexion = new MySqlConnection(_connectionString);
@@ -42,8 +42,8 @@ public class PedidoRepository
 
         comando.Parameters.AddWithValue("@p_Items", itemsJson);
         comando.Parameters.AddWithValue(
-            "@p_ConfirmadoPorAdmin",
-            confirmadoPorAdmin);
+            "@p_EnviadoACocina",
+            enviadoACocina);
 
         await using MySqlDataReader reader =
             await comando.ExecuteReaderAsync(cancellationToken);
@@ -59,7 +59,7 @@ public class PedidoRepository
             ClienteId = reader.GetInt32("ClienteId"),
             FechaCreacion = LeerFechaUtc(reader, "FechaCreacion"),
             Estado = (EstadoPedido)reader.GetInt32("Estado"),
-            ConfirmadoPorAdmin = reader.GetBoolean("ConfirmadoPorAdmin"),
+            EnviadoACocina = reader.GetBoolean("EnviadoACocina"),
             ConError = reader.GetBoolean("ConError"),
             UltimoError = reader.IsDBNull("UltimoError")
                 ? null
@@ -113,7 +113,7 @@ public class PedidoRepository
             ClienteId = reader.GetInt32("ClienteId"),
             FechaCreacion = LeerFechaUtc(reader, "FechaCreacion"),
             Estado = (EstadoPedido)reader.GetInt32("Estado"),
-            ConfirmadoPorAdmin = reader.GetBoolean("ConfirmadoPorAdmin"),
+            EnviadoACocina = reader.GetBoolean("EnviadoACocina"),
             ConError = reader.GetBoolean("ConError"),
             UltimoError = reader.IsDBNull("UltimoError")
                 ? null
@@ -169,7 +169,7 @@ public class PedidoRepository
                     ClienteId = reader.GetInt32("ClienteId"),
                     FechaCreacion = LeerFechaUtc(reader, "FechaCreacion"),
                     Estado = (EstadoPedido)reader.GetInt32("Estado"),
-                    ConfirmadoPorAdmin = reader.GetBoolean("ConfirmadoPorAdmin"),
+                    EnviadoACocina = reader.GetBoolean("EnviadoACocina"),
                     ConError = reader.GetBoolean("ConError"),
                     UltimoError = reader.IsDBNull("UltimoError")
                         ? null
@@ -227,7 +227,7 @@ public class PedidoRepository
                         : reader.GetString("ClienteEmail"),
                     FechaCreacion = LeerFechaUtc(reader, "FechaCreacion"),
                     Estado = (EstadoPedido)reader.GetInt32("Estado"),
-                    ConfirmadoPorAdmin = reader.GetBoolean("ConfirmadoPorAdmin"),
+                    EnviadoACocina = reader.GetBoolean("EnviadoACocina"),
                     ConError = reader.GetBoolean("ConError"),
                     UltimoError = reader.IsDBNull("UltimoError")
                         ? null

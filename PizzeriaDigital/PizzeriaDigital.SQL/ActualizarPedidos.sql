@@ -86,7 +86,7 @@ CREATE PROCEDURE CrearPedido
 (
     IN p_ClienteId INT,
     IN p_Items JSON,
-    IN p_ConfirmadoPorAdmin BOOLEAN
+    IN p_EnviadoACocina BOOLEAN
 )
 BEGIN
     DECLARE v_PedidoId INT;
@@ -145,7 +145,7 @@ BEGIN
     INSERT INTO Pedido
         (ClienteId, FechaCreacion, Estado, ConError, ConfirmadoPorAdmin, UltimoError)
     VALUES
-        (p_ClienteId, UTC_TIMESTAMP(), 0, FALSE, p_ConfirmadoPorAdmin, NULL);
+        (p_ClienteId, UTC_TIMESTAMP(), 0, FALSE, p_EnviadoACocina, NULL);
     SET v_PedidoId = LAST_INSERT_ID();
 
     INSERT INTO ItemPedido
@@ -186,7 +186,7 @@ BEGIN
         p.ClienteId,
         p.FechaCreacion,
         p.Estado,
-        p.ConfirmadoPorAdmin,
+        p.ConfirmadoPorAdmin AS EnviadoACocina,
         p.ConError,
         p.UltimoError,
         COALESCE(SUM(ip.Subtotal), 0) AS Total
@@ -221,7 +221,7 @@ BEGIN
         p.ClienteId,
         p.FechaCreacion,
         p.Estado,
-        p.ConfirmadoPorAdmin,
+        p.ConfirmadoPorAdmin AS EnviadoACocina,
         p.ConError,
         p.UltimoError,
         ip.PizzaId,
@@ -245,7 +245,7 @@ BEGIN
         c.Email AS ClienteEmail,
         p.FechaCreacion,
         p.Estado,
-        p.ConfirmadoPorAdmin,
+        p.ConfirmadoPorAdmin AS EnviadoACocina,
         p.ConError,
         p.UltimoError,
         ip.PizzaId,

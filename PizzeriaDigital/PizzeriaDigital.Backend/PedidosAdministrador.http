@@ -15,9 +15,6 @@ GET {{baseUrl}}/clientes/administracion
 ### Ver pedidos de todos los clientes
 GET {{baseUrl}}/pedidos/administracion
 
-### Confirmar un pedido pendiente
-POST {{baseUrl}}/pedidos/1/confirmar
-
 ### Dar de alta un pedido para un cliente registrado
 POST {{baseUrl}}/pedidos/administracion
 Content-Type: application/json

@@ -54,7 +54,10 @@ public class PedidoController : ControllerBase
                 PizzaId = item.PizzaId,
                 Cantidad = item.Cantidad
             }).ToList(),
+            enviadoACocina: true,
             cancellationToken: cancellationToken);
+
+        _ = _orquestadorPedidos.ProcesarPedidoAsync(nuevoPedido.Id);
 
         return CreatedAtAction(
             nameof(Obtener),
@@ -98,7 +101,7 @@ public class PedidoController : ControllerBase
                 PizzaId = item.PizzaId,
                 Cantidad = item.Cantidad
             }).ToList(),
-            confirmadoPorAdmin: true,
+            enviadoACocina: true,
             cancellationToken: cancellationToken);
 
         _ = _orquestadorPedidos.ProcesarPedidoAsync(nuevoPedido.Id);
@@ -123,7 +126,7 @@ public class PedidoController : ControllerBase
 
         if (pedido.Estado != EstadoPedido.EsperaConfirmacion ||
             pedido.ConError ||
-            pedido.ConfirmadoPorAdmin)
+            pedido.EnviadoACocina)
         {
             return Conflict(new
             {
