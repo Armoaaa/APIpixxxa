@@ -11,7 +11,7 @@ public class PizzaRepository
 
     public PizzaRepository(IConfiguration configuration)
     {
-        _connectionString = configuration.GetConnectionString("PizzeriaDigital")
+        _connectionString = configuration.GetConnectionString("5to_PizzeriaDigital")
             ?? throw new InvalidOperationException(
                 "No se encontró la cadena de conexión PizzeriaDigital.");
     }

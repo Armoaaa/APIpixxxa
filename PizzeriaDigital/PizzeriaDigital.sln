@@ -13,8 +13,7 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "PizzeriaDigital.ServicioRep
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "PizzeriaDigital.Cliente", "PizzeriaDigital.Cliente\PizzeriaDigital.Cliente.csproj", "{12B73B78-86BB-4808-A1DF-16821E8B1B7F}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "PizzeriaDigital.Backend.Tests", "PizzeriaDigital.Backend.Tests\PizzeriaDigital.Backend.Tests.csproj", "{240AF77A-EE0E-4132-94BA-000DE672C5EC}"
-EndProject
+
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU

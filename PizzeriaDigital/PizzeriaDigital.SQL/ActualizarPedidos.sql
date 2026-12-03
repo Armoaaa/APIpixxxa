@@ -1,6 +1,6 @@
 -- Migracion no destructiva para bases creadas antes de agregar
 -- fechas por pizza y el historial de pedidos.
-USE PizzeriaDigital;
+USE 5to_PizzeriaDigital;
 
 SET @agregar_confirmacion_admin = IF(
     EXISTS(

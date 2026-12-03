@@ -8,7 +8,7 @@ namespace PizzeriaDigital.Shared.Configuracion;
 public static class Puertos
 {
     // Backend: la API, las páginas web y el Swagger viven todos en este puerto.
-    public const int Backend = 9000;
+    public const int Backend = 9008;
 
     // Servicios internos que hablan con el Backend por sockets.
     public const int Cocina = 9002;

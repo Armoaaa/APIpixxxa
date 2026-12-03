@@ -3,11 +3,11 @@
 -- Mantiene los mismos nombres utilizados en C#
 -- ============================================================
 
-CREATE DATABASE IF NOT EXISTS PizzeriaDigital
+CREATE DATABASE IF NOT EXISTS 5to_PizzeriaDigital
 CHARACTER SET utf8mb4
 COLLATE utf8mb4_unicode_ci;
 
-USE PizzeriaDigital;
+USE 5to_PizzeriaDigital;
 
 
 -- ============================================================
