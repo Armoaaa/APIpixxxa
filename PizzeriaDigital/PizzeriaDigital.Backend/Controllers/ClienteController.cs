@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using PizzeriaDigital.Backend.Repositorios;
 using PizzeriaDigital.Shared.Models;
@@ -40,5 +41,13 @@ public class ClienteController : ControllerBase
         }
 
         return Ok(cliente);
+    }
+
+    [Authorize(Roles = "Administrador")]
+    [HttpGet("administracion")]
+    public async Task<ActionResult<List<Cliente>>> ObtenerTodos(
+        CancellationToken cancellationToken)
+    {
+        return Ok(await _clienteRepository.ObtenerTodos(cancellationToken));
     }
 }

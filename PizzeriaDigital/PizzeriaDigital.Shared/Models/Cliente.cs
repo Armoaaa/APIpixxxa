@@ -1,13 +1,12 @@
 namespace PizzeriaDigital.Shared.Models;
 
-/// <summary>
-/// Cliente de la pizzería. A propósito NO tiene contraseña ni ningún
-/// dato de autenticación: la consigna pide un cliente simple, sin login.
-/// </summary>
+/// <summary>Cliente registrado en la pizzería.</summary>
 public class Cliente
 {
     public int Id { get; init; }
     public string Nombre { get; init; } = string.Empty;
     public string Telefono { get; init; } = string.Empty;
     public string Direccion { get; init; } = string.Empty;
+    public string Email { get; init; } = string.Empty;
+    public string Rol { get; init; } = "Cliente";
 }

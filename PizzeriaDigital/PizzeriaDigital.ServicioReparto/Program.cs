@@ -6,17 +6,13 @@ using PizzeriaDigital.Shared.Sockets;
 // El puerto sale de Shared/Configuracion/Puertos.cs (no se cambia acá).
 const int Puerto = Puertos.Reparto;
 
-// Probabilidad de simular un fallo en la entrega. Se puede desactivar
-// ejecutando el programa con el argumento "--sin-fallos".
-double probabilidadDeFallo = args.Contains("--sin-fallos") ? 0.0 : 0.10;
-
 var listener = new TcpListener(IPAddress.Any, Puerto);
 listener.Start();
 
 Console.WriteLine("======================================");
 Console.WriteLine(" 🛵 Servicio de REPARTO");
 Console.WriteLine($" Escuchando en el puerto {Puerto}");
-Console.WriteLine($" Probabilidad de fallo simulado: {probabilidadDeFallo:P0}");
+Console.WriteLine(" Entregando pedidos");
 Console.WriteLine("======================================");
 
 var random = new Random();
@@ -34,10 +30,10 @@ while (true)
         continue;
     }
 
-    _ = ManejarEntregaAsync(clienteConectado, random, probabilidadDeFallo);
+    _ = ManejarEntregaAsync(clienteConectado, random);
 }
 
-static async Task ManejarEntregaAsync(TcpClient clienteConectado, Random random, double probabilidadDeFallo)
+static async Task ManejarEntregaAsync(TcpClient clienteConectado, Random random)
 {
     using (clienteConectado)
     using (var stream = clienteConectado.GetStream())
@@ -56,12 +52,6 @@ static async Task ManejarEntregaAsync(TcpClient clienteConectado, Random random,
 
             Console.WriteLine($"[Reparto] 📥 Pedido {pedidoId} recibido. Confirmando salida...");
             await SocketProtocolo.EnviarMensajeAsync(stream, new MensajeSocket(TipoMensaje.AckEntrega, pedidoId));
-
-            if (random.NextDouble() < probabilidadDeFallo)
-            {
-                Console.WriteLine($"[Reparto] ⚠️  Fallo simulado entregando el pedido {pedidoId} (se corta la conexión).");
-                return;
-            }
 
             var segundos = random.Next(3, 6);
             Console.WriteLine($"[Reparto] 🛵 En camino con el pedido {pedidoId} (demora simulada: {segundos}s)...");

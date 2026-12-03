@@ -18,10 +18,12 @@ public class PedidoRepository
 
     public async Task<Pedido> Crear(
         int clienteId,
-        List<ItemPedido> items)
+        List<ItemPedido> items,
+        bool confirmadoPorAdmin = false,
+        CancellationToken cancellationToken = default)
     {
         await using MySqlConnection conexion = new MySqlConnection(_connectionString);
-        await conexion.OpenAsync();
+        await conexion.OpenAsync(cancellationToken);
 
         await using MySqlCommand comando = new MySqlCommand(
             "CrearPedido",
@@ -39,10 +41,14 @@ public class PedidoRepository
             }));
 
         comando.Parameters.AddWithValue("@p_Items", itemsJson);
+        comando.Parameters.AddWithValue(
+            "@p_ConfirmadoPorAdmin",
+            confirmadoPorAdmin);
 
-        await using MySqlDataReader reader = await comando.ExecuteReaderAsync();
+        await using MySqlDataReader reader =
+            await comando.ExecuteReaderAsync(cancellationToken);
 
-        if (!await reader.ReadAsync())
+        if (!await reader.ReadAsync(cancellationToken))
         {
             throw new Exception("No se pudo crear el pedido.");
         }
@@ -51,8 +57,9 @@ public class PedidoRepository
         {
             Id = reader.GetInt32("Id"),
             ClienteId = reader.GetInt32("ClienteId"),
-            FechaCreacion = reader.GetDateTime("FechaCreacion"),
+            FechaCreacion = LeerFechaUtc(reader, "FechaCreacion"),
             Estado = (EstadoPedido)reader.GetInt32("Estado"),
+            ConfirmadoPorAdmin = reader.GetBoolean("ConfirmadoPorAdmin"),
             ConError = reader.GetBoolean("ConError"),
             UltimoError = reader.IsDBNull("UltimoError")
                 ? null
@@ -60,16 +67,18 @@ public class PedidoRepository
             Items = new List<ItemPedido>()
         };
 
-        await reader.NextResultAsync();
+        await reader.NextResultAsync(cancellationToken);
 
-        while (await reader.ReadAsync())
+        while (await reader.ReadAsync(cancellationToken))
         {
             ItemPedido item = new ItemPedido
             {
                 PizzaId = reader.GetInt32("PizzaId"),
                 NombrePizza = reader.GetString("NombrePizza"),
                 Cantidad = reader.GetInt32("Cantidad"),
-                Subtotal = reader.GetDecimal("Subtotal")
+                Subtotal = reader.GetDecimal("Subtotal"),
+                FechaHoraPedido = LeerFechaUtc(reader, "FechaHoraPedido"),
+                FechaHoraEntregaEstimada = LeerFechaUtc(reader, "FechaHoraEntregaEstimada")
             };
 
             pedido.Items.Add(item);
@@ -102,8 +111,9 @@ public class PedidoRepository
         {
             Id = reader.GetInt32("Id"),
             ClienteId = reader.GetInt32("ClienteId"),
-            FechaCreacion = reader.GetDateTime("FechaCreacion"),
+            FechaCreacion = LeerFechaUtc(reader, "FechaCreacion"),
             Estado = (EstadoPedido)reader.GetInt32("Estado"),
+            ConfirmadoPorAdmin = reader.GetBoolean("ConfirmadoPorAdmin"),
             ConError = reader.GetBoolean("ConError"),
             UltimoError = reader.IsDBNull("UltimoError")
                 ? null
@@ -120,7 +130,9 @@ public class PedidoRepository
                 PizzaId = reader.GetInt32("PizzaId"),
                 NombrePizza = reader.GetString("NombrePizza"),
                 Cantidad = reader.GetInt32("Cantidad"),
-                Subtotal = reader.GetDecimal("Subtotal")
+                Subtotal = reader.GetDecimal("Subtotal"),
+                FechaHoraPedido = LeerFechaUtc(reader, "FechaHoraPedido"),
+                FechaHoraEntregaEstimada = LeerFechaUtc(reader, "FechaHoraEntregaEstimada")
             };
 
             pedido.Items.Add(item);
@@ -129,12 +141,147 @@ public class PedidoRepository
         return pedido;
     }
 
-    public async Task ActualizarEstado(
-        int id,
-        EstadoPedido nuevoEstado)
+    public async Task<List<Pedido>> ObtenerPorCliente(int clienteId)
     {
+        List<Pedido> pedidos = new List<Pedido>();
+        Dictionary<int, Pedido> pedidosPorId = new Dictionary<int, Pedido>();
+
         await using MySqlConnection conexion = new MySqlConnection(_connectionString);
         await conexion.OpenAsync();
+
+        await using MySqlCommand comando = new MySqlCommand(
+            "ObtenerPedidosCliente",
+            conexion)
+        {
+            CommandType = CommandType.StoredProcedure
+        };
+        comando.Parameters.AddWithValue("@p_ClienteId", clienteId);
+
+        await using MySqlDataReader reader = await comando.ExecuteReaderAsync();
+        while (await reader.ReadAsync())
+        {
+            int pedidoId = reader.GetInt32("Id");
+            if (!pedidosPorId.TryGetValue(pedidoId, out Pedido? pedido))
+            {
+                pedido = new Pedido
+                {
+                    Id = pedidoId,
+                    ClienteId = reader.GetInt32("ClienteId"),
+                    FechaCreacion = LeerFechaUtc(reader, "FechaCreacion"),
+                    Estado = (EstadoPedido)reader.GetInt32("Estado"),
+                    ConfirmadoPorAdmin = reader.GetBoolean("ConfirmadoPorAdmin"),
+                    ConError = reader.GetBoolean("ConError"),
+                    UltimoError = reader.IsDBNull("UltimoError")
+                        ? null
+                        : reader.GetString("UltimoError"),
+                    Items = new List<ItemPedido>()
+                };
+                pedidosPorId.Add(pedidoId, pedido);
+                pedidos.Add(pedido);
+            }
+
+            pedido.Items.Add(new ItemPedido
+            {
+                PizzaId = reader.GetInt32("PizzaId"),
+                NombrePizza = reader.GetString("NombrePizza"),
+                Cantidad = reader.GetInt32("Cantidad"),
+                Subtotal = reader.GetDecimal("Subtotal"),
+                FechaHoraPedido = LeerFechaUtc(reader, "FechaHoraPedido"),
+                FechaHoraEntregaEstimada = LeerFechaUtc(reader, "FechaHoraEntregaEstimada")
+            });
+        }
+
+        return pedidos;
+    }
+
+    public async Task<List<Pedido>> ObtenerParaAdministracion(
+        CancellationToken cancellationToken = default)
+    {
+        List<Pedido> pedidos = new List<Pedido>();
+        Dictionary<int, Pedido> pedidosPorId = new Dictionary<int, Pedido>();
+
+        await using MySqlConnection conexion = new MySqlConnection(_connectionString);
+        await conexion.OpenAsync(cancellationToken);
+
+        await using MySqlCommand comando = new MySqlCommand(
+            "ObtenerPedidosAdministracion",
+            conexion)
+        {
+            CommandType = CommandType.StoredProcedure
+        };
+
+        await using MySqlDataReader reader =
+            await comando.ExecuteReaderAsync(cancellationToken);
+        while (await reader.ReadAsync(cancellationToken))
+        {
+            int pedidoId = reader.GetInt32("Id");
+            if (!pedidosPorId.TryGetValue(pedidoId, out Pedido? pedido))
+            {
+                pedido = new Pedido
+                {
+                    Id = pedidoId,
+                    ClienteId = reader.GetInt32("ClienteId"),
+                    ClienteNombre = reader.GetString("ClienteNombre"),
+                    ClienteEmail = reader.IsDBNull("ClienteEmail")
+                        ? null
+                        : reader.GetString("ClienteEmail"),
+                    FechaCreacion = LeerFechaUtc(reader, "FechaCreacion"),
+                    Estado = (EstadoPedido)reader.GetInt32("Estado"),
+                    ConfirmadoPorAdmin = reader.GetBoolean("ConfirmadoPorAdmin"),
+                    ConError = reader.GetBoolean("ConError"),
+                    UltimoError = reader.IsDBNull("UltimoError")
+                        ? null
+                        : reader.GetString("UltimoError"),
+                    Items = new List<ItemPedido>()
+                };
+                pedidosPorId.Add(pedidoId, pedido);
+                pedidos.Add(pedido);
+            }
+
+            pedido.Items.Add(new ItemPedido
+            {
+                PizzaId = reader.GetInt32("PizzaId"),
+                NombrePizza = reader.GetString("NombrePizza"),
+                Cantidad = reader.GetInt32("Cantidad"),
+                Subtotal = reader.GetDecimal("Subtotal"),
+                FechaHoraPedido = LeerFechaUtc(reader, "FechaHoraPedido"),
+                FechaHoraEntregaEstimada = LeerFechaUtc(
+                    reader,
+                    "FechaHoraEntregaEstimada")
+            });
+        }
+
+        return pedidos;
+    }
+
+    public async Task<bool> ConfirmarPorAdministrador(
+        int id,
+        CancellationToken cancellationToken = default)
+    {
+        await using MySqlConnection conexion = new MySqlConnection(_connectionString);
+        await conexion.OpenAsync(cancellationToken);
+
+        await using MySqlCommand comando = new MySqlCommand(
+            "ConfirmarPedidoAdministrador",
+            conexion)
+        {
+            CommandType = CommandType.StoredProcedure
+        };
+        comando.Parameters.AddWithValue("@p_Id", id);
+
+        await using MySqlDataReader reader =
+            await comando.ExecuteReaderAsync(cancellationToken);
+        return await reader.ReadAsync(cancellationToken) &&
+            reader.GetInt32("FilasAfectadas") == 1;
+    }
+
+    public async Task ActualizarEstado(
+        int id,
+        EstadoPedido nuevoEstado,
+        CancellationToken cancellationToken = default)
+    {
+        await using MySqlConnection conexion = new MySqlConnection(_connectionString);
+        await conexion.OpenAsync(cancellationToken);
 
         await using MySqlCommand comando = new MySqlCommand(
             "ActualizarEstado",
@@ -147,7 +294,7 @@ public class PedidoRepository
             "@p_NuevoEstado",
             (int)nuevoEstado);
 
-        await comando.ExecuteNonQueryAsync();
+        await comando.ExecuteNonQueryAsync(cancellationToken);
     }
 
     public async Task MarcarError(
@@ -167,5 +314,10 @@ public class PedidoRepository
         comando.Parameters.AddWithValue("@p_Mensaje", mensaje);
 
         await comando.ExecuteNonQueryAsync();
+    }
+
+    private static DateTime LeerFechaUtc(MySqlDataReader reader, string columna)
+    {
+        return DateTime.SpecifyKind(reader.GetDateTime(columna), DateTimeKind.Utc);
     }
 }

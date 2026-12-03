@@ -10,7 +10,16 @@ string baseUrl = Puertos.UrlBackend;
 var jsonOpciones = new JsonSerializerOptions(JsonSerializerDefaults.Web);
 bool modoDemo = args.Contains("--demo");
 
-using var http = new HttpClient { BaseAddress = new Uri(baseUrl), Timeout = TimeSpan.FromSeconds(10) };
+var cookieHandler = new HttpClientHandler
+{
+    CookieContainer = new CookieContainer(),
+    UseCookies = true
+};
+using var http = new HttpClient(cookieHandler)
+{
+    BaseAddress = new Uri(baseUrl),
+    Timeout = TimeSpan.FromSeconds(10)
+};
 
 Console.WriteLine("=======================================");
 Console.WriteLine(" 🍕 Bienvenido a la Pizzería Digital");
@@ -49,10 +58,13 @@ for (int i = 0; i < menu.Count; i++)
 }
 
 // ---------- 2) Datos del cliente ----------
-string nombre, telefono, direccion;
+string nombre, email, password, telefono, direccion;
 if (modoDemo)
 {
+    string identificadorDemo = Guid.NewGuid().ToString("N");
     nombre = "Cliente Demo";
+    email = $"demo-{identificadorDemo}@example.com";
+    password = $"Demo-{identificadorDemo}-A1";
     telefono = "11-5555-0000";
     direccion = "Av. Siempreviva 742";
     Console.WriteLine($"\n[Modo demo] Cliente: {nombre} / {telefono} / {direccion}");
@@ -61,6 +73,10 @@ else
 {
     Console.Write("\nTu nombre: ");
     nombre = Console.ReadLine() ?? "";
+    Console.Write("Tu email: ");
+    email = Console.ReadLine() ?? "";
+    Console.Write("Tu contraseña (mínimo 8 caracteres): ");
+    password = Console.ReadLine() ?? "";
     Console.Write("Tu teléfono: ");
     telefono = Console.ReadLine() ?? "";
     Console.Write("Tu dirección de entrega: ");
@@ -70,8 +86,16 @@ else
 Cliente? cliente;
 try
 {
-    var respuesta = await http.PostAsJsonAsync("/api/clientes",
-        new ClienteRequest(nombre, telefono, direccion), jsonOpciones);
+    var respuesta = await http.PostAsJsonAsync("/api/sesion/registro",
+        new RegistrarClienteRequest
+        {
+            Nombre = nombre,
+            Email = email,
+            Password = password,
+            Telefono = telefono,
+            Direccion = direccion
+        },
+        jsonOpciones);
 
     if (!respuesta.IsSuccessStatusCode)
     {
@@ -146,7 +170,7 @@ Pedido? pedido;
 try
 {
     var respuesta = await http.PostAsJsonAsync("/api/pedidos",
-        new CrearPedidoRequest(cliente.Id, items), jsonOpciones);
+        new CrearPedidoRequest(items), jsonOpciones);
 
     if (!respuesta.IsSuccessStatusCode)
     {
@@ -180,7 +204,7 @@ static async Task MonitorearPedidoAsync(HttpClient http, int pedidoId, JsonSeria
     Console.WriteLine("\nSiguiendo el estado del pedido (Ctrl+C para salir)...\n");
 
     EstadoPedido? ultimoEstado = null;
-    var maximoTiempoEspera = TimeSpan.FromSeconds(90);
+    var maximoTiempoEspera = TimeSpan.FromMinutes(2);
     var inicio = DateTime.UtcNow;
 
     while (DateTime.UtcNow - inicio < maximoTiempoEspera)
@@ -199,6 +223,12 @@ static async Task MonitorearPedidoAsync(HttpClient http, int pedidoId, JsonSeria
             var pedido = await respuesta.Content.ReadFromJsonAsync<Pedido>(jsonOpciones);
 
             if (pedido is null) continue;
+
+            if (!pedido.ConfirmadoPorAdmin)
+            {
+                Console.WriteLine("  ⏳ El pedido está pendiente de confirmación del administrador.");
+                return;
+            }
 
             if (pedido.Estado != ultimoEstado)
             {

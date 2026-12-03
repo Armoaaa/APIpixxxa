@@ -1,11 +1,62 @@
 # Pizzería Digital Distribuida — Etapa 3 (implementación)
 
+## Cuenta, sesión y pedidos web
+
+La aplicación web sigue un MVC liviano: los archivos HTML y JavaScript de
+`PizzeriaDigital.Backend/wwwroot` son la Vista; los controladores REST reciben
+y validan las acciones; los modelos de `PizzeriaDigital.Shared` representan el
+dominio; y los repositorios ejecutan procedimientos almacenados en MySQL.
+`PizzeriaDigital.SQL/PizzeriaDigital.sql` define las tablas y esos
+procedimientos.
+
+El alta se hace con `POST /api/sesion/registro`. La contraseña se guarda como
+hash generado por ASP.NET Core, y el alta inicia una sesión mediante una cookie
+HTTP-only de 60 minutos, siguiendo el patrón de autenticación por cookies del
+repositorio CookiEnDotNet. `POST /api/sesion/login` y
+`POST /api/sesion/cerrar` inician y cierran la sesión. Las pizzas del usuario
+se consultan en `GET /api/pedidos/mios`; cada línea conserva la fecha y hora de
+pedido y la entrega estimada (dos minutos desde la compra, en UTC). El
+orquestador cancela el procesamiento y marca el pedido con error si supera dos
+minutos.
+La cookie es `HttpOnly`: no aparece en `document.cookie` por diseño, pero el
+navegador la envía automáticamente en las peticiones del mismo sitio.
+
+Las cuentas nuevas son clientes. Para habilitar la cuenta
+`admin@pizzeria.local`, registrala primero desde la web, asignale el rol en
+MySQL y volvé a iniciar sesión para renovar sus claims:
+
+```sql
+UPDATE Cliente
+SET Rol = 'Administrador'
+WHERE Email = 'admin@pizzeria.local';
+```
+
+El panel de administración del catálogo permite agregar pizzas, revisar y
+confirmar pedidos de clientes y dar de alta un pedido para un cliente registrado.
+Los pedidos creados por clientes quedan pendientes hasta que el administrador
+los confirma desde el panel; entonces se envían a Cocina. Los pedidos creados
+por el administrador para un cliente se confirman al darlos de alta.
+
+Al instalar una base nueva, ejecutá el script SQL actualizado. Si ya tenés una
+base creada anteriormente, ejecutá `PizzeriaDigital.SQL/ActualizarPedidos.sql`
+en MySQL antes de volver a confirmar pedidos. Esta migración conserva los
+pedidos existentes, completa sus horarios estimados y actualiza los
+procedimientos de creación, consulta y administración de pedidos. Para alta de
+cuentas y pizzas en una base antigua también deben estar instalados los
+procedimientos y columnas correspondientes del script principal.
+
+La API devuelve `400` ante formularios inválidos, `409` si el email ya existe,
+`401` ante una sesión ausente o credenciales incorrectas, y `403` ante una
+acción administrativa sin rol. Los fallos de MySQL no se convierten en
+respuestas exitosas. Los pedidos siguen pasando por el orquestador de Cocina y
+Reparto, que deja visible el error si se agotan los reintentos.
+
 Solución .NET 10 con **5 proyectos**:
 
 | Proyecto | Tipo | Rol |
 |---|---|---|
 | `PizzeriaDigital.Shared` | Librería de clases | Modelos (`Pizza`, `Cliente`, `Pedido`, `EstadoPedido`), DTOs y el protocolo de mensajes por socket |
-| `PizzeriaDigital.Backend` | ASP.NET Core (Minimal API) | Expone la API REST, valida y persiste en memoria, orquesta a Cocina/Reparto por socket |
+| `PizzeriaDigital.Backend` | ASP.NET Core Web API | Controladores REST, estáticos web y repositorios MySQL; orquesta Cocina/Reparto por socket |
 | `PizzeriaDigital.ServicioCocina` | Consola | Servidor TCP que simula la cocina |
 | `PizzeriaDigital.ServicioReparto` | Consola | Servidor TCP que simula el reparto |
 | `PizzeriaDigital.Cliente` | Consola | Cliente que consume la API REST |
@@ -16,6 +67,22 @@ Corresponde a los diagramas y al contrato de endpoints definidos en la Etapa 1 y
 
 - [.NET SDK 10.0](https://dotnet.microsoft.com/download) instalado.
 - Conexión a internet la **primera vez** que se restauren paquetes (Swashbuckle para Swagger y System.Net.Http.Json), ya que no vienen con el SDK.
+- MySQL compatible con `JSON_TABLE` para la persistencia.
+
+## Pruebas
+
+Ejecutá `dotnet test PizzeriaDigital.sln` para correr las pruebas unitarias de
+validación del backend. Para probar los dos recorridos completos de la web,
+levantá la base y el backend, promovete a administrador en MySQL y definí las
+variables `PIZZERIA_ADMIN_EMAIL` y `PIZZERIA_ADMIN_PASSWORD`; luego ejecutá:
+
+```powershell
+.\PizzeriaDigital.Backend.Tests\FlujosFuncionales.ps1
+```
+
+El guion crea una cuenta y un pedido pendiente, verifica su historial y horarios,
+inicia sesión como administrador y confirma el pedido. También registra un
+pedido desde el panel y agrega una pizza al catálogo.
 
 ## Cómo correrlo (4 terminales, en este orden)
 
@@ -23,26 +90,28 @@ Corresponde a los diagramas y al contrato de endpoints definidos en la Etapa 1 y
 # 1) Restaurar toda la solución una sola vez
 dotnet restore
 
-# 2) Terminal 1: Cocina
+# 2) Terminal 1: Cocina (mantenerla ejecutando)
 dotnet run --project PizzeriaDigital.ServicioCocina
 
-# 3) Terminal 2: Reparto
+# 3) Terminal 2: Reparto (mantenerlo ejecutando)
 dotnet run --project PizzeriaDigital.ServicioReparto
 
 # 4) Terminal 3: Backend (API REST + Swagger)
 dotnet run --project PizzeriaDigital.Backend
 
-# 5) Terminal 4: Cliente (consola interactiva)
+# 5) Terminal 4: Cliente (opcional, consola interactiva)
 dotnet run --project PizzeriaDigital.Cliente
 ```
 
-> El orden importa poco salvo por el Backend: si arranca antes que Cocina/Reparto no pasa nada malo,
-> simplemente el primer pedido va a agotar reintentos contra el servicio que todavía no levantó
-> (¡es justamente el escenario de fallo que estudiamos en la Etapa 1 - Actividad 3!). Si Cocina/Reparto
-> arrancan después, los pedidos siguientes ya se procesan bien.
+> Los clientes pueden crear pedidos aunque los servicios estén detenidos. Antes
+> de confirmarlos desde el panel, dejá Cocina y Reparto ejecutándose en sus
+> terminales. Si alguno no responde, el pedido queda marcado con error. La
+> página de pedidos consulta el estado cada 2 segundos.
 
-Con el Backend corriendo, abrí **http://localhost:5000/swagger** para explorar y probar los
-endpoints desde el navegador (Actividad 4 de la Etapa 2), o importalos en Postman.
+Con el Backend corriendo, abrí **http://localhost:9000/swagger** para explorar y
+probar los endpoints desde el navegador (Actividad 4 de la Etapa 2), o importalos
+en Postman. Las rutas administrativas de pedidos están documentadas en
+`PizzeriaDigital.Backend/PedidosAdministrador.http`.
 
 ## Modo demo (sin tipear nada)
 
@@ -50,39 +119,24 @@ endpoints desde el navegador (Actividad 4 de la Etapa 2), o importalos en Postma
 dotnet run --project PizzeriaDigital.Cliente -- --demo
 ```
 
-Registra un cliente de prueba y arma un pedido automáticamente — útil para probar rápido o para
-la presentación (Actividad 5).
+Registra un cliente de prueba y arma un pedido automáticamente. Para procesarlo,
+un administrador debe confirmarlo desde el panel.
 
-## Cómo probar los distintos escenarios (Actividad 5)
+## Flujo normal y validaciones
 
-**1. Flujo feliz:** con los 4 procesos corriendo, hacé un pedido desde el Cliente y mirá cómo
-va cambiando de estado en la consola del Cliente, mientras las consolas de Cocina y Reparto
-muestran los mensajes que van recibiendo por socket.
+Con Cocina, Reparto y Backend ejecutándose, hacé un pedido desde la web o desde
+el Cliente. Un administrador lo confirma desde el panel; Cocina lo prepara y
+Reparto lo entrega. El estado avanza de `EsperaConfirmacion` a `EnPreparacion`,
+`EnViaje` y `Entregado`.
 
-**2. Fallos aleatorios (por defecto activados):** Cocina falla ~15% de las veces y Reparto ~10%,
-simulando una caída puntual. Vas a ver en la consola del **Backend** los logs de
-`Intento 1/3 falló... reintentando` con el backoff exponencial (1s, 2s, 4s) hasta que el
-reintento tiene éxito o se agotan los 3 intentos.
-
-**3. Caída total de un servicio:** cerrá la consola de Cocina (Ctrl+C) **antes** de hacer un
-pedido nuevo, y hacé el pedido. Vas a ver los 3 reintentos agotarse y el pedido va a quedar
-marcado con `ConError = true` y el motivo del error, sin tumbar el Backend ni al Cliente
-(quien recibe un mensaje amigable en vez de un stacktrace).
-
-**4. Sin fallos simulados (para una demo prolija):**
-```bash
-dotnet run --project PizzeriaDigital.ServicioCocina -- --sin-fallos
-dotnet run --project PizzeriaDigital.ServicioReparto -- --sin-fallos
-```
-
-**5. Datos inválidos:** desde Swagger, probá `POST /api/pedidos` con un `pizzaId` que no exista,
-o `POST /api/clientes` sin `direccion` — vas a ver el `400 Bad Request` con el cuerpo de error
-explícito (`error`, `mensaje`, `codigo`) que definimos en la Etapa 2.
+Para validar errores de entrada, desde Swagger probá `POST /api/pedidos` con un
+`pizzaId` que no exista o `POST /api/clientes` sin `direccion`: la API responde
+`400 Bad Request` con un mensaje claro.
 
 ## Guion de demo controlada y resultados
 
-Para una presentación reproducible, levantá Cocina y Reparto con `--sin-fallos`, luego el
-Backend y finalmente ejecutá el Cliente con `--demo`.
+Para una presentación reproducible, levantá Cocina y Reparto, luego el Backend
+y finalmente ejecutá el Cliente con `--demo`.
 
 ### Escenario exitoso
 
@@ -98,30 +152,12 @@ En paralelo, el Backend registra las delegaciones y confirmaciones; Cocina infor
 el pedido y Reparto informa que lo entrega. La API responde `201 Created` al registrar el pedido,
 sin bloquearse hasta que termine toda la preparación.
 
-### Escenario con fallo
-
-Con el Backend y Reparto activos, detené Cocina antes de ejecutar otro `--demo`. El pedido queda
-en `EsperaConfirmacion`, el Backend registra tres intentos con backoff y conserva el proceso vivo:
-
-```text
-Intento 1/3 falló contactando a Cocina
-Intento 2/3 falló contactando a Cocina
-Intento 3/3 falló contactando a Cocina
-ConError: true
-UltimoError: No se pudo contactar al servicio de Cocina tras 3 intentos.
-```
-
-El Cliente muestra el motivo una sola vez y termina el monitoreo, en lugar de repetir el aviso
-durante el timeout completo de la demo. El pedido sigue disponible con `GET /api/pedidos/{id}`.
-
 ### Puntos para explicar
 
 - **Responsabilidades:** REST valida y persiste; el Backend orquesta; Cocina y Reparto solo
   procesan mensajes TCP; el Cliente consulta el estado.
-- **Resiliencia:** solo se reintentan errores transitorios de red o timeout, con backoff
-  exponencial. Los errores de protocolo no se reintentan.
-- **Consistencia:** el pedido mantiene sus cuatro estados lineales. Un fallo no inventa un
-  estado nuevo: se registra con `ConError` y `UltimoError` sin tumbar la API.
+- **Procesamiento:** Cocina prepara el pedido y Reparto lo entrega.
+- **Consistencia:** el pedido mantiene sus cuatro estados lineales.
 - **Observabilidad:** cada log incluye pedido, servicio e intento; el protocolo de sockets es
   texto plano (`TIPO|pedidoId|detalle`) para inspección sencilla.
 
@@ -129,9 +165,9 @@ durante el timeout completo de la demo. El pedido sigue disponible con `GET /api
 
 | Servicio | Puerto | Protocolo |
 |---|---|---|
-| Backend (API REST + Swagger) | 5000 | HTTP |
-| Servicio Cocina | 6000 | TCP (socket) |
-| Servicio Reparto | 6001 | TCP (socket) |
+| Backend (API REST + Swagger) | 9000 | HTTP |
+| Servicio Cocina | 9002 | TCP (socket) |
+| Servicio Reparto | 9001 | TCP (socket) |
 
 ## Notas de diseño (por qué está hecho así)
 

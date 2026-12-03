@@ -10,4 +10,6 @@ public class ItemPedido
     public string NombrePizza { get; init; } = string.Empty;
     public int Cantidad { get; init; }
     public decimal Subtotal { get; init; }
+    public DateTime FechaHoraPedido { get; init; }
+    public DateTime FechaHoraEntregaEstimada { get; init; }
 }

@@ -1,6 +1,7 @@
 using MySqlConnector;
 using PizzeriaDigital.Shared.Models;
 using System.Data;
+using System.Text.Json;
 
 namespace PizzeriaDigital.Backend.Repositorios;
 
@@ -98,6 +99,49 @@ public class PizzaRepository
             Tamano = reader.GetString("Tamano"),
             Precio = reader.GetDecimal("Precio"),
             Ingredientes = ingredientes
+        };
+    }
+
+    public async Task<Pizza> Crear(
+        string nombre,
+        string tamano,
+        decimal precio,
+        List<string> ingredientes)
+    {
+        await using MySqlConnection conexion = new MySqlConnection(_connectionString);
+        await conexion.OpenAsync();
+
+        await using MySqlCommand comando = new MySqlCommand("CrearPizza", conexion)
+        {
+            CommandType = CommandType.StoredProcedure
+        };
+
+        comando.Parameters.AddWithValue("@p_Nombre", nombre);
+        comando.Parameters.AddWithValue("@p_Tamano", tamano);
+        comando.Parameters.AddWithValue("@p_Precio", precio);
+        comando.Parameters.AddWithValue(
+            "@p_Ingredientes",
+            JsonSerializer.Serialize(ingredientes));
+
+        await using MySqlDataReader reader = await comando.ExecuteReaderAsync();
+        if (!await reader.ReadAsync())
+        {
+            throw new InvalidOperationException("No se pudo agregar la pizza.");
+        }
+
+        List<string> ingredientesGuardados = reader.IsDBNull("Ingredientes")
+            ? new List<string>()
+            : reader.GetString("Ingredientes")
+                .Split(", ", StringSplitOptions.RemoveEmptyEntries)
+                .ToList();
+
+        return new Pizza
+        {
+            Id = reader.GetInt32("Id"),
+            Nombre = reader.GetString("Nombre"),
+            Tamano = reader.GetString("Tamano"),
+            Precio = reader.GetDecimal("Precio"),
+            Ingredientes = ingredientesGuardados
         };
     }
 }

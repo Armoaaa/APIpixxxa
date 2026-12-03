@@ -1,0 +1,33 @@
+@baseUrl = http://localhost:9000/api
+
+### Iniciar sesión como administrador
+POST {{baseUrl}}/sesion/login
+Content-Type: application/json
+
+{
+  "email": "admin@pizzeria.local",
+  "password": "<tu contraseña>"
+}
+
+### Ver clientes disponibles para crear pedidos
+GET {{baseUrl}}/clientes/administracion
+
+### Ver pedidos de todos los clientes
+GET {{baseUrl}}/pedidos/administracion
+
+### Confirmar un pedido pendiente
+POST {{baseUrl}}/pedidos/1/confirmar
+
+### Dar de alta un pedido para un cliente registrado
+POST {{baseUrl}}/pedidos/administracion
+Content-Type: application/json
+
+{
+  "clienteId": 1,
+  "items": [
+    {
+      "pizzaId": 1,
+      "cantidad": 2
+    }
+  ]
+}

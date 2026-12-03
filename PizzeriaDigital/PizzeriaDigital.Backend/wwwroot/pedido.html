@@ -31,18 +31,34 @@
           <p class="eyebrow">Paso 2 de 2 / Tu pedido</p>
           <h2>Del menu<br><em>a tu puerta.</em></h2>
         </div>
-        <p class="section-aside">Completa tus datos,<br>armamos el resto.</p>
+        <p class="section-aside">Creá una cuenta o iniciá sesión,<br>y seguí tus pedidos.</p>
       </div>
 
       <div class="order-layout">
-        <form id="formulario-cliente" class="panel form-panel">
-          <div class="panel-title"><span class="step">1</span><div><h3>Tus datos</h3><p>Para saber donde llega.</p></div></div>
-          <label>Nombre<input id="cliente-nombre" required maxlength="80" placeholder="Como te llamamos?"></label>
-          <label>Telefono <span class="optional">opcional</span><input id="cliente-telefono" maxlength="30" placeholder="11 5555 0000"></label>
-          <label>Direccion<input id="cliente-direccion" required maxlength="160" placeholder="Calle, numero y localidad"></label>
-          <button class="button button-dark" type="submit">Guardar datos <span>→</span></button>
+        <div class="panel form-panel">
+          <div class="panel-title"><span class="step">1</span><div><h3>Tu cuenta</h3><p>La sesión queda guardada en una cookie.</p></div></div>
+          <div id="formularios-cuenta">
+            <form id="formulario-cliente">
+              <label>Nombre<input id="cliente-nombre" required maxlength="150" autocomplete="name" placeholder="Como te llamamos?"></label>
+              <label>Email<input id="cliente-email" type="email" required maxlength="254" autocomplete="email" placeholder="tu@email.com"></label>
+              <label>Contraseña<input id="cliente-password" type="password" required minlength="8" maxlength="100" autocomplete="new-password" placeholder="Al menos 8 caracteres"></label>
+              <label>Telefono <span class="optional">opcional</span><input id="cliente-telefono" maxlength="50" autocomplete="tel" placeholder="11 5555 0000"></label>
+              <label>Direccion<input id="cliente-direccion" required maxlength="250" autocomplete="street-address" placeholder="Calle, numero y localidad"></label>
+              <button class="button button-dark" type="submit">Crear cuenta <span>→</span></button>
+            </form>
+            <hr>
+            <form id="formulario-login">
+              <label>Email<input id="login-email" type="email" required maxlength="254" autocomplete="username" placeholder="tu@email.com"></label>
+              <label>Contraseña<input id="login-password" type="password" required autocomplete="current-password"></label>
+              <button class="button button-light" type="submit">Iniciar sesión <span>→</span></button>
+            </form>
+          </div>
+          <div id="sesion-activa" hidden>
+            <p id="cliente-actual" class="form-result"></p>
+            <button id="boton-cerrar-sesion" class="button button-light" type="button">Cerrar sesión</button>
+          </div>
           <p id="resultado-cliente" class="form-result" role="status"></p>
-        </form>
+        </div>
 
         <div class="panel cart-panel">
           <div class="panel-title"><span class="step">2</span><div><h3>Tu seleccion</h3><p>Las pizzas que elegiste en el catalogo.</p></div><span id="contador-carrito" class="cart-count">0</span></div>
@@ -51,6 +67,19 @@
           <button id="boton-confirmar" class="button button-primary full" type="button" disabled>Confirmar pedido <span>→</span></button>
           <p id="resultado-pedido" class="form-result" role="status"></p>
         </div>
+      </div>
+    </section>
+
+    <section class="section order-history">
+      <div class="section-heading">
+        <div>
+          <p class="eyebrow">Tu historial</p>
+          <h2>Todas tus<br><em>pizzas.</em></h2>
+        </div>
+        <p class="section-aside">Consultá tus pedidos<br>y horarios estimados.</p>
+      </div>
+      <div id="mis-pedidos" class="order-history-list" aria-live="polite">
+        <p class="empty-state">Iniciá sesión para ver tus pedidos.</p>
       </div>
     </section>
 

@@ -13,7 +13,8 @@ namespace PizzeriaDigital.Backend.Servicios;
 ///   3) Lo marca como entregado.
 ///
 /// Si un servicio no responde, reintenta hasta 3 veces esperando
-/// cada vez el doble de tiempo (1s, 2s, 4s).
+/// cada vez el doble de tiempo (1s, 2s, 4s). El pedido completo tiene
+/// un límite de procesamiento de dos minutos.
 /// </summary>
 public class OrquestadorPedidos
 {
@@ -22,6 +23,7 @@ public class OrquestadorPedidos
     private const int MaxIntentos = 3;
     private const int SegundosParaConectar = 5;
     private const int SegundosParaTerminarTarea = 30;
+    private static readonly TimeSpan TiempoMaximoPedido = TimeSpan.FromMinutes(2);
 
     public OrquestadorPedidos(PedidoRepository pedidos)
     {
@@ -30,6 +32,9 @@ public class OrquestadorPedidos
 
     public async Task ProcesarPedidoAsync(int pedidoId)
     {
+        using CancellationTokenSource limitePedido =
+            new CancellationTokenSource(TiempoMaximoPedido);
+
         try
         {
             await PedirTareaAsync(
@@ -39,7 +44,8 @@ public class OrquestadorPedidos
                 mensajePedido: TipoMensaje.DelegarPreparacion,
                 mensajeConfirmacion: TipoMensaje.AckPreparacion,
                 mensajeResultado: TipoMensaje.PedidoListo,
-                estadoMientrasTanto: EstadoPedido.EnPreparacion);
+                estadoMientrasTanto: EstadoPedido.EnPreparacion,
+                cancellationToken: limitePedido.Token);
 
             await PedirTareaAsync(
                 servicio: "Reparto",
@@ -48,14 +54,25 @@ public class OrquestadorPedidos
                 mensajePedido: TipoMensaje.DelegarEntrega,
                 mensajeConfirmacion: TipoMensaje.AckEntrega,
                 mensajeResultado: TipoMensaje.PedidoEntregado,
-                estadoMientrasTanto: EstadoPedido.EnViaje);
+                estadoMientrasTanto: EstadoPedido.EnViaje,
+                cancellationToken: limitePedido.Token);
 
+            limitePedido.Token.ThrowIfCancellationRequested();
             await _pedidos.ActualizarEstado(
                 pedidoId,
-                EstadoPedido.Entregado);
+                EstadoPedido.Entregado,
+                limitePedido.Token);
 
             Console.WriteLine(
                 $"[Backend] ✅ Pedido {pedidoId} entregado con éxito.");
+        }
+        catch (OperationCanceledException) when (limitePedido.IsCancellationRequested)
+        {
+            const string mensaje =
+                "El procesamiento del pedido superó el límite de 2 minutos.";
+
+            Console.WriteLine($"[Backend] ⏱️ Pedido {pedidoId}: {mensaje}");
+            await _pedidos.MarcarError(pedidoId, mensaje);
         }
         catch (Exception ex)
         {
@@ -75,7 +92,8 @@ public class OrquestadorPedidos
         TipoMensaje mensajePedido,
         TipoMensaje mensajeConfirmacion,
         TipoMensaje mensajeResultado,
-        EstadoPedido estadoMientrasTanto)
+        EstadoPedido estadoMientrasTanto,
+        CancellationToken cancellationToken)
     {
         int segundosDeEspera = 1;
         Exception? ultimoError = null;
@@ -87,8 +105,8 @@ public class OrquestadorPedidos
                 using TcpClient cliente = new TcpClient();
 
                 using CancellationTokenSource limiteInicio =
-                    new CancellationTokenSource(
-                        TimeSpan.FromSeconds(SegundosParaConectar));
+                    CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                limiteInicio.CancelAfter(TimeSpan.FromSeconds(SegundosParaConectar));
 
                 await cliente.ConnectAsync(
                     Puertos.Servidor,
@@ -121,15 +139,16 @@ public class OrquestadorPedidos
 
                 await _pedidos.ActualizarEstado(
                     pedidoId,
-                    estadoMientrasTanto);
+                    estadoMientrasTanto,
+                    cancellationToken);
 
                 Console.WriteLine(
                     $"[Backend] Pedido {pedidoId}: {servicio} empezó. " +
                     $"Estado -> {estadoMientrasTanto}");
 
                 using CancellationTokenSource limiteTarea =
-                    new CancellationTokenSource(
-                        TimeSpan.FromSeconds(SegundosParaTerminarTarea));
+                    CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                limiteTarea.CancelAfter(TimeSpan.FromSeconds(SegundosParaTerminarTarea));
 
                 MensajeSocket resultado =
                     await SocketProtocolo.RecibirMensajeAsync(
@@ -158,6 +177,13 @@ public class OrquestadorPedidos
             {
                 ultimoError = ex;
             }
+            catch (OperationCanceledException ex) when (cancellationToken.IsCancellationRequested)
+            {
+                throw new OperationCanceledException(
+                    $"El pedido {pedidoId} superó el límite de 2 minutos.",
+                    ex,
+                    cancellationToken);
+            }
             catch (OperationCanceledException ex)
             {
                 ultimoError = ex;
@@ -171,7 +197,8 @@ public class OrquestadorPedidos
             if (intento < MaxIntentos)
             {
                 await Task.Delay(
-                    TimeSpan.FromSeconds(segundosDeEspera));
+                    TimeSpan.FromSeconds(segundosDeEspera),
+                    cancellationToken);
 
                 segundosDeEspera *= 2;
             }

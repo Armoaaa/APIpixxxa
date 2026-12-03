@@ -701,6 +701,156 @@ h2 em {
   color: #52735a;
 }
 
+.form-panel form {
+  margin: 0;
+}
+
+.form-panel hr {
+  border: 0;
+  border-top: 1px solid var(--line);
+  margin: 24px 0;
+}
+
+.admin-form {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.admin-form label {
+  color: #625e55;
+  display: block;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+
+.admin-form input {
+  background: #f3efe7;
+  border: 1px solid transparent;
+  display: block;
+  font: 14px "DM Sans";
+  margin-top: 7px;
+  padding: 13px;
+  width: 100%;
+}
+
+.admin-form input:focus {
+  border-color: var(--tomato);
+}
+
+.admin-form select {
+  background: #f3efe7;
+  border: 1px solid transparent;
+  display: block;
+  font: 14px "DM Sans";
+  margin-top: 7px;
+  padding: 13px;
+  width: 100%;
+}
+
+.admin-form select:focus {
+  border-color: var(--tomato);
+}
+
+.admin-form > label:last-of-type,
+.admin-form .form-result {
+  grid-column: 1 / -1;
+}
+
+.admin-subheading {
+  margin-top: 58px;
+}
+
+.admin-pizza-selector {
+  display: grid;
+  gap: 12px;
+  grid-column: 1 / -1;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+}
+
+.admin-pizza-selector label {
+  align-items: center;
+  background: #f3efe7;
+  display: flex;
+  justify-content: space-between;
+  padding: 12px;
+}
+
+.admin-pizza-selector input {
+  margin: 0 0 0 12px;
+  max-width: 90px;
+}
+
+.admin-orders-list {
+  display: grid;
+  gap: 14px;
+}
+
+.admin-order-card {
+  background: var(--white);
+  display: grid;
+  gap: 12px;
+  padding: 22px;
+}
+
+.admin-order-card h3,
+.admin-order-card p {
+  margin: 0;
+}
+
+.admin-order-card h3 {
+  font-family: "Space Grotesk", sans-serif;
+}
+
+.admin-order-card p,
+.admin-order-card li {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.admin-order-card ul {
+  margin: 0;
+  padding-left: 20px;
+}
+
+.admin-order-card .button {
+  justify-self: start;
+}
+
+.order-history-list {
+  display: grid;
+  gap: 16px;
+}
+
+.order-history-card {
+  background: var(--white);
+  padding: 24px;
+}
+
+.order-history-card h3 {
+  font-family: "Space Grotesk", sans-serif;
+  margin: 0 0 16px;
+}
+
+.order-history-item {
+  border-top: 1px solid var(--line);
+  display: grid;
+  gap: 8px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  padding: 12px 0;
+}
+
+.order-history-item span,
+.order-history-card > p {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.order-history-card > p {
+  margin-bottom: 0;
+}
+
 
 .cart-count {
   background: var(--ink);
@@ -1095,6 +1245,11 @@ footer > a {
 
   .section {
     padding: 70px 20px;
+  }
+
+  .admin-form,
+  .order-history-item {
+    grid-template-columns: 1fr;
   }
 
 

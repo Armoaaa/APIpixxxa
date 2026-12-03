@@ -22,8 +22,14 @@ CREATE TABLE Cliente
     Nombre VARCHAR(150) NOT NULL,
     Telefono VARCHAR(50) NOT NULL,
     Direccion VARCHAR(250) NOT NULL,
+    Email VARCHAR(254) NULL,
+    PasswordHash VARCHAR(500) NULL,
+    Rol VARCHAR(30) NOT NULL DEFAULT 'Cliente',
 
-    PRIMARY KEY (Id)
+    PRIMARY KEY (Id),
+    UNIQUE KEY UQ_Cliente_Email (Email),
+    CONSTRAINT CK_Cliente_Rol
+        CHECK (Rol IN ('Cliente', 'Administrador'))
 );
 
 
@@ -96,6 +102,7 @@ CREATE TABLE Pedido
     Estado INT NOT NULL DEFAULT 0,
 
     ConError BOOLEAN NOT NULL DEFAULT FALSE,
+    ConfirmadoPorAdmin BOOLEAN NOT NULL DEFAULT FALSE,
     UltimoError TEXT NULL,
 
     PRIMARY KEY (Id),
@@ -125,6 +132,8 @@ CREATE TABLE ItemPedido
     NombrePizza VARCHAR(100) NOT NULL,
     Cantidad INT NOT NULL,
     Subtotal DECIMAL(10,2) NOT NULL,
+    FechaHoraPedido DATETIME NOT NULL,
+    FechaHoraEntregaEstimada DATETIME NOT NULL,
 
     PRIMARY KEY (PedidoId, PizzaId),
 
@@ -197,7 +206,9 @@ BEGIN
         Id,
         Nombre,
         Telefono,
-        Direccion
+        Direccion,
+        Email,
+        Rol
     FROM Cliente
     WHERE Id = LAST_INSERT_ID();
 
@@ -210,36 +221,51 @@ DELIMITER ;
 -- PROCEDIMIENTO: Obtener
 -- ClienteRepository.Obtener(int id)
 -- ============================================================
-DROP PROCEDURE IF EXISTS DarDeAltaPizza;
+DROP PROCEDURE IF EXISTS CrearPizza;
 
 DELIMITER $$
 
-CREATE PROCEDURE DarDeAltaPizza(
+CREATE PROCEDURE CrearPizza(
     IN p_Nombre VARCHAR(100),
     IN p_Tamano VARCHAR(50),
-    IN p_Precio DECIMAL(10,2)
+    IN p_Precio DECIMAL(10,2),
+    IN p_Ingredientes JSON
 )
 BEGIN
+    DECLARE v_PizzaId INT;
 
-    INSERT INTO Pizza (
-        Nombre,
-        Tamano,
-        Precio
-    )
-    VALUES (
-        p_Nombre,
-        p_Tamano,
-        p_Precio
-    );
+    DECLARE EXIT HANDLER FOR SQLEXCEPTION
+    BEGIN
+        ROLLBACK;
+        RESIGNAL;
+    END;
 
-    -- Devuelve la pizza recién creada
+    START TRANSACTION;
+
+    INSERT INTO Pizza (Nombre, Tamano, Precio)
+    VALUES (p_Nombre, p_Tamano, p_Precio);
+    SET v_PizzaId = LAST_INSERT_ID();
+
+    INSERT INTO Ingredientes (PizzaId, Ingrediente)
+    SELECT v_PizzaId, jt.Ingrediente
+    FROM JSON_TABLE(
+        p_Ingredientes,
+        '$[*]' COLUMNS (Ingrediente VARCHAR(100) PATH '$')
+    ) AS jt
+    WHERE TRIM(jt.Ingrediente) <> '';
+
+    COMMIT;
+
     SELECT
-        Id,
-        Nombre,
-        Tamano,
-        Precio
-    FROM Pizza
-    WHERE Id = LAST_INSERT_ID();
+        p.Id,
+        p.Nombre,
+        p.Tamano,
+        p.Precio,
+        COALESCE(GROUP_CONCAT(i.Ingrediente ORDER BY i.Id SEPARATOR ', '), '') AS Ingredientes
+    FROM Pizza p
+    LEFT JOIN Ingredientes i ON i.PizzaId = p.Id
+    WHERE p.Id = v_PizzaId
+    GROUP BY p.Id, p.Nombre, p.Tamano, p.Precio;
 
 END $$
 
@@ -257,10 +283,65 @@ BEGIN
         Id,
         Nombre,
         Telefono,
-        Direccion
+        Direccion,
+        Email,
+        Rol
     FROM Cliente
     WHERE Id = p_Id;
 
+END //
+
+CREATE PROCEDURE ObtenerClientes()
+BEGIN
+    SELECT
+        Id,
+        Nombre,
+        Telefono,
+        Direccion,
+        Email,
+        Rol
+    FROM Cliente
+    ORDER BY Nombre, Id;
+END //
+
+DELIMITER ;
+
+-- ============================================================
+-- PROCEDIMIENTOS DE CUENTA
+-- ============================================================
+
+DELIMITER //
+
+CREATE PROCEDURE RegistrarCliente
+(
+    IN p_Nombre VARCHAR(150),
+    IN p_Email VARCHAR(254),
+    IN p_PasswordHash VARCHAR(500),
+    IN p_Telefono VARCHAR(50),
+    IN p_Direccion VARCHAR(250)
+)
+BEGIN
+    INSERT INTO Cliente (Nombre, Telefono, Direccion, Email, PasswordHash, Rol)
+    VALUES (
+        p_Nombre,
+        COALESCE(p_Telefono, ''),
+        p_Direccion,
+        LOWER(TRIM(p_Email)),
+        p_PasswordHash,
+        'Cliente'
+    );
+
+    SELECT Id, Nombre, Telefono, Direccion, Email, Rol
+    FROM Cliente
+    WHERE Id = LAST_INSERT_ID();
+END //
+
+CREATE PROCEDURE ObtenerClientePorEmail(IN p_Email VARCHAR(254))
+BEGIN
+    SELECT Id, Nombre, Telefono, Direccion, Email, PasswordHash, Rol
+    FROM Cliente
+    WHERE Email = LOWER(TRIM(p_Email))
+    LIMIT 1;
 END //
 
 DELIMITER ;
@@ -379,11 +460,18 @@ DELIMITER //
 CREATE PROCEDURE CrearPedido
 (
     IN p_ClienteId INT,
-    IN p_Items JSON
+    IN p_Items JSON,
+    IN p_ConfirmadoPorAdmin BOOLEAN
 )
 BEGIN
 
     DECLARE v_PedidoId INT;
+
+    DECLARE EXIT HANDLER FOR SQLEXCEPTION
+    BEGIN
+        ROLLBACK;
+        RESIGNAL;
+    END;
 
     START TRANSACTION;
 
@@ -401,6 +489,49 @@ BEGIN
 
     END IF;
 
+    IF p_Items IS NULL OR JSON_LENGTH(p_Items) = 0 THEN
+        SIGNAL SQLSTATE '45000'
+        SET MESSAGE_TEXT = 'El pedido debe incluir al menos una pizza';
+    END IF;
+
+    IF EXISTS
+    (
+        SELECT 1
+        FROM JSON_TABLE
+        (
+            p_Items,
+            '$[*]'
+            COLUMNS
+            (
+                PizzaId INT PATH '$.PizzaId',
+                Cantidad INT PATH '$.Cantidad'
+            )
+        ) AS jt
+        LEFT JOIN Pizza p ON p.Id = jt.PizzaId
+        WHERE p.Id IS NULL OR jt.Cantidad < 1
+    )
+    THEN
+        SIGNAL SQLSTATE '45000'
+        SET MESSAGE_TEXT = 'El pedido contiene una pizza o cantidad invalida';
+    END IF;
+
+    IF EXISTS
+    (
+        SELECT jt.PizzaId
+        FROM JSON_TABLE
+        (
+            p_Items,
+            '$[*]'
+            COLUMNS (PizzaId INT PATH '$.PizzaId')
+        ) AS jt
+        GROUP BY jt.PizzaId
+        HAVING COUNT(*) > 1
+    )
+    THEN
+        SIGNAL SQLSTATE '45000'
+        SET MESSAGE_TEXT = 'El pedido tiene pizzas duplicadas';
+    END IF;
+
 
     -- Crear pedido
     INSERT INTO Pedido
@@ -409,6 +540,7 @@ BEGIN
         FechaCreacion,
         Estado,
         ConError,
+        ConfirmadoPorAdmin,
         UltimoError
     )
     VALUES
@@ -417,6 +549,7 @@ BEGIN
         UTC_TIMESTAMP(),
         0,
         FALSE,
+        p_ConfirmadoPorAdmin,
         NULL
     );
 
@@ -430,14 +563,18 @@ BEGIN
         PizzaId,
         NombrePizza,
         Cantidad,
-        Subtotal
+        Subtotal,
+        FechaHoraPedido,
+        FechaHoraEntregaEstimada
     )
     SELECT
         v_PedidoId,
         jt.PizzaId,
         p.Nombre,
         jt.Cantidad,
-        p.Precio * jt.Cantidad
+        p.Precio * jt.Cantidad,
+        UTC_TIMESTAMP(),
+        DATE_ADD(UTC_TIMESTAMP(), INTERVAL 2 MINUTE)
 
     FROM JSON_TABLE
     (
@@ -484,6 +621,7 @@ BEGIN
         p.ClienteId,
         p.FechaCreacion,
         p.Estado,
+        p.ConfirmadoPorAdmin,
         p.ConError,
         p.UltimoError,
 
@@ -504,6 +642,7 @@ BEGIN
         p.ClienteId,
         p.FechaCreacion,
         p.Estado,
+        p.ConfirmadoPorAdmin,
         p.ConError,
         p.UltimoError;
 
@@ -514,12 +653,99 @@ BEGIN
         PizzaId,
         NombrePizza,
         Cantidad,
-        Subtotal
+        Subtotal,
+        FechaHoraPedido,
+        FechaHoraEntregaEstimada
 
     FROM ItemPedido
 
     WHERE PedidoId = p_Id;
 
+END //
+
+DELIMITER ;
+
+-- ============================================================
+-- PROCEDIMIENTO: ObtenerPedidosCliente
+-- Devuelve todas las líneas de pedido de un usuario.
+-- ============================================================
+
+DELIMITER //
+
+CREATE PROCEDURE ObtenerPedidosCliente(IN p_ClienteId INT)
+BEGIN
+    SELECT
+        p.Id,
+        p.ClienteId,
+        p.FechaCreacion,
+        p.Estado,
+        p.ConfirmadoPorAdmin,
+        p.ConError,
+        p.UltimoError,
+        ip.PizzaId,
+        ip.NombrePizza,
+        ip.Cantidad,
+        ip.Subtotal,
+        ip.FechaHoraPedido,
+        ip.FechaHoraEntregaEstimada
+    FROM Pedido p
+    INNER JOIN ItemPedido ip ON ip.PedidoId = p.Id
+    WHERE p.ClienteId = p_ClienteId
+    ORDER BY p.FechaCreacion DESC, p.Id DESC, ip.PizzaId;
+END //
+
+DELIMITER ;
+
+-- ============================================================
+-- PROCEDIMIENTO: ObtenerPedidosAdministracion
+-- Incluye los datos del cliente para el panel administrativo.
+-- ============================================================
+
+DELIMITER //
+
+CREATE PROCEDURE ObtenerPedidosAdministracion()
+BEGIN
+    SELECT
+        p.Id,
+        p.ClienteId,
+        c.Nombre AS ClienteNombre,
+        c.Email AS ClienteEmail,
+        p.FechaCreacion,
+        p.Estado,
+        p.ConfirmadoPorAdmin,
+        p.ConError,
+        p.UltimoError,
+        ip.PizzaId,
+        ip.NombrePizza,
+        ip.Cantidad,
+        ip.Subtotal,
+        ip.FechaHoraPedido,
+        ip.FechaHoraEntregaEstimada
+    FROM Pedido p
+    INNER JOIN Cliente c ON c.Id = p.ClienteId
+    INNER JOIN ItemPedido ip ON ip.PedidoId = p.Id
+    ORDER BY p.FechaCreacion DESC, p.Id DESC, ip.PizzaId;
+END //
+
+DELIMITER ;
+
+-- ============================================================
+-- PROCEDIMIENTO: ConfirmarPedidoAdministrador
+-- Confirma una sola vez un pedido pendiente y válido.
+-- ============================================================
+
+DELIMITER //
+
+CREATE PROCEDURE ConfirmarPedidoAdministrador(IN p_Id INT)
+BEGIN
+    UPDATE Pedido
+    SET ConfirmadoPorAdmin = TRUE
+    WHERE Id = p_Id
+      AND Estado = 0
+      AND ConError = FALSE
+      AND ConfirmadoPorAdmin = FALSE;
+
+    SELECT ROW_COUNT() AS FilasAfectadas;
 END //
 
 DELIMITER ;
@@ -538,12 +764,28 @@ CREATE PROCEDURE ActualizarEstado
     IN p_NuevoEstado INT
 )
 BEGIN
+    DECLARE v_EstadoActual INT DEFAULT NULL;
 
     IF p_NuevoEstado NOT BETWEEN 0 AND 3 THEN
 
         SIGNAL SQLSTATE '45000'
         SET MESSAGE_TEXT = 'EstadoPedido invalido';
 
+    END IF;
+
+    SELECT Estado
+    INTO v_EstadoActual
+    FROM Pedido
+    WHERE Id = p_Id;
+
+    IF v_EstadoActual IS NULL THEN
+        SIGNAL SQLSTATE '45000'
+        SET MESSAGE_TEXT = 'Pedido inexistente';
+    END IF;
+
+    IF p_NuevoEstado NOT IN (v_EstadoActual, v_EstadoActual + 1) THEN
+        SIGNAL SQLSTATE '45000'
+        SET MESSAGE_TEXT = 'Transicion de estado invalida';
     END IF;
 
 

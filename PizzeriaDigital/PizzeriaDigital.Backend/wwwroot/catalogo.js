@@ -60,7 +60,6 @@ async function cargarMenu() {
 
     }
 
-
     // ================================================
     // Actualizar cantidad de pizzas
     // ================================================
@@ -74,6 +73,9 @@ async function cargarMenu() {
 
     mostrarMenu();
 
+    if (!obtener('panel-administrador').hidden) {
+      mostrarOpcionesPizzasAdministrador();
+    }
 
   } catch (error) {
 
@@ -102,6 +104,216 @@ async function cargarMenu() {
 
   }
 
+}
+
+async function mostrarPanelAdministrador() {
+  try {
+    const sesion = await llamarApi('/sesion/actual');
+    if (sesion.rol !== 'Administrador') {
+      return;
+    }
+
+    obtener('panel-administrador').hidden = false;
+    mostrarOpcionesPizzasAdministrador();
+    configurarAccionesAdministrador();
+    await Promise.all([
+      cargarClientesAdministrador(sesion.id),
+      cargarPedidosAdministrador()
+    ]);
+  } catch (error) {
+    if (error.status !== 401) {
+      console.error('No se pudo cargar el panel de administración:', error);
+    }
+  }
+}
+
+function configurarAccionesAdministrador() {
+  const formularioPizza = obtener('formulario-nueva-pizza');
+  if (!formularioPizza.dataset.configurado) {
+    formularioPizza.dataset.configurado = 'true';
+    formularioPizza.addEventListener('submit', async evento => {
+      evento.preventDefault();
+      const aviso = obtener('resultado-nueva-pizza');
+      mostrarMensaje(aviso, 'Guardando pizza en la base de datos...', true);
+
+      try {
+        const pizza = await llamarApi('/pizzas', 'POST', {
+          nombre: obtener('pizza-nombre').value.trim(),
+          tamano: obtener('pizza-tamano').value.trim(),
+          precio: Number(obtener('pizza-precio').value),
+          ingredientes: obtener('pizza-ingredientes').value
+            .split(',')
+            .map(ingrediente => ingrediente.trim())
+            .filter(ingrediente => ingrediente.length > 0)
+        });
+
+        formularioPizza.reset();
+        mostrarMensaje(aviso, `${pizza.nombre} se agregó al menú.`, true);
+        await cargarMenu();
+      } catch (error) {
+        mostrarMensaje(aviso, error.message, false);
+      }
+    });
+  }
+
+  const botonActualizar = obtener('actualizar-pedidos-admin');
+  if (!botonActualizar.dataset.configurado) {
+    botonActualizar.dataset.configurado = 'true';
+    botonActualizar.addEventListener('click', cargarPedidosAdministrador);
+  }
+
+  const formularioPedido = obtener('formulario-pedido-admin');
+  if (!formularioPedido.dataset.configurado) {
+    formularioPedido.dataset.configurado = 'true';
+    formularioPedido.addEventListener('submit', crearPedidoAdministrador);
+  }
+
+}
+
+async function cargarClientesAdministrador(clienteActualId) {
+  const selector = obtener('admin-cliente');
+  selector.innerHTML = '<option value="">Cargando clientes...</option>';
+
+  try {
+    const clientes = await llamarApi('/clientes/administracion');
+    selector.innerHTML = '<option value="">Elegí un cliente</option>' +
+      clientes.map(cliente =>
+        `<option value="${cliente.id}">${escapeHtml(cliente.nombre)} · ${escapeHtml(cliente.email)}</option>`
+      ).join('');
+
+    if (clientes.some(cliente => Number(cliente.id) === Number(clienteActualId))) {
+      selector.value = String(clienteActualId);
+    }
+  } catch (error) {
+    selector.innerHTML = '<option value="">No se pudieron cargar los clientes</option>';
+    mostrarMensaje(obtener('resultado-pedido-admin'), error.message, false);
+  }
+}
+
+function mostrarOpcionesPizzasAdministrador() {
+  const selector = obtener('admin-pizzas');
+  if (!selector) {
+    return;
+  }
+
+  if (menu.length === 0) {
+    selector.innerHTML = '<p class="empty-state">No hay pizzas para agregar al pedido.</p>';
+    return;
+  }
+
+  selector.innerHTML = menu.map(pizza => `
+    <label>
+      <span>${escapeHtml(pizza.nombre)} · ${formatearPrecio(pizza.precio)}</span>
+      <input type="number" min="0" max="100" value="0" data-admin-pizza="${pizza.id}"
+        aria-label="Cantidad de ${escapeHtml(pizza.nombre)}">
+    </label>
+  `).join('');
+}
+
+async function cargarPedidosAdministrador() {
+  const lista = obtener('lista-pedidos-admin');
+  lista.innerHTML = '<p class="loading">Cargando pedidos...</p>';
+
+  try {
+    const pedidos = await llamarApi('/pedidos/administracion');
+    if (pedidos.length === 0) {
+      lista.innerHTML = '<p class="empty-state">Todavía no hay pedidos de clientes.</p>';
+      return;
+    }
+
+    lista.innerHTML = pedidos.map(pedido => {
+      const estado = pedido.conError
+        ? 'Con error'
+        : (pedido.estado === 0 && pedido.confirmadoPorAdmin
+          ? 'Confirmado; esperando Cocina'
+          : (['Pendiente de confirmación', 'En preparación', 'En viaje', 'Entregado'][pedido.estado]
+            || 'Estado desconocido'));
+      const productos = pedido.items.map(item =>
+        `<li>${escapeHtml(item.nombrePizza)} × ${item.cantidad}</li>`
+      ).join('');
+      const detalleError = pedido.conError
+        ? `<p class="form-result">Error: ${escapeHtml(pedido.ultimoError)}</p>`
+        : '';
+      const botonConfirmar = pedido.estado === 0 &&
+          !pedido.conError &&
+          !pedido.confirmadoPorAdmin
+        ? `<button class="button button-dark" type="button" data-confirmar-pedido="${pedido.id}">Confirmar pedido</button>`
+        : '';
+
+      return `
+        <article class="admin-order-card">
+          <h3>Pedido #${pedido.id} · ${escapeHtml(pedido.clienteNombre || 'Cliente')}</h3>
+          <p>${escapeHtml(pedido.clienteEmail || '')} · ${new Date(pedido.fechaCreacion).toLocaleString('es-AR')}</p>
+          <p>Estado: ${escapeHtml(estado)}${pedido.confirmadoPorAdmin && !pedido.conError ? ' · Confirmado' : ''}</p>
+          <ul>${productos}</ul>
+          <p>Total: ${formatearPrecio(pedido.total)}</p>
+          ${detalleError}
+          ${botonConfirmar}
+        </article>`;
+    }).join('');
+
+    lista.querySelectorAll('[data-confirmar-pedido]').forEach(boton => {
+      boton.addEventListener('click', async () => {
+        const pedidoId = Number(boton.dataset.confirmarPedido);
+        boton.disabled = true;
+        try {
+          await llamarApi(`/pedidos/${pedidoId}/confirmar`, 'POST');
+          mostrarMensaje(
+            obtener('resultado-confirmacion-admin'),
+            `Pedido #${pedidoId} confirmado y enviado a Cocina.`,
+            true);
+          await cargarPedidosAdministrador();
+        } catch (error) {
+          mostrarMensaje(
+            obtener('resultado-confirmacion-admin'),
+            error.message,
+            false);
+          boton.disabled = false;
+        }
+      });
+    });
+  } catch (error) {
+    lista.innerHTML = `<p class="form-result">${escapeHtml(error.message)}</p>`;
+  }
+}
+
+async function crearPedidoAdministrador(evento) {
+  evento.preventDefault();
+  const aviso = obtener('resultado-pedido-admin');
+  const clienteId = Number(obtener('admin-cliente').value);
+  const items = Array.from(
+    obtener('admin-pizzas').querySelectorAll('[data-admin-pizza]'))
+    .map(input => ({
+      pizzaId: Number(input.dataset.adminPizza),
+      cantidad: Number(input.value)
+    }))
+    .filter(item => item.cantidad > 0);
+
+  if (!clienteId) {
+    mostrarMensaje(aviso, 'Elegí un cliente para el pedido.', false);
+    return;
+  }
+  if (items.length === 0) {
+    mostrarMensaje(aviso, 'Agregá al menos una pizza al pedido.', false);
+    return;
+  }
+
+  mostrarMensaje(aviso, 'Creando y confirmando el pedido...', true);
+  try {
+    const pedido = await llamarApi('/pedidos/administracion', 'POST', {
+      clienteId,
+      items
+    });
+    obtener('admin-pizzas').querySelectorAll('[data-admin-pizza]')
+      .forEach(input => { input.value = '0'; });
+    mostrarMensaje(
+      aviso,
+      `Pedido #${pedido.id} creado y enviado a Cocina.`,
+      true);
+    await cargarPedidosAdministrador();
+  } catch (error) {
+    mostrarMensaje(aviso, error.message, false);
+  }
 }
 
 
@@ -517,6 +729,7 @@ async function iniciarCatalogo() {
 
 
   await cargarMenu();
+  await mostrarPanelAdministrador();
 
 }
 

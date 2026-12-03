@@ -1,13 +1,11 @@
 // =====================================================
-//  pedido.js  ->  página pedido.html
-//  Datos del cliente, carrito, confirmar el pedido y seguimiento.
-//  Las pizzas se eligen en el catálogo (index.html).
+// Pedido, sesión con cookie, confirmación e historial.
 // =====================================================
 
-let menu = [];            // las pizzas disponibles (para mostrar nombre y precio)
-let clienteId = null;     // se completa cuando el cliente guarda sus datos
-
-// ---------- Carrito ----------
+let menu = [];
+let clienteActual = null;
+let pedidoEnSeguimiento = null;
+let intervaloSeguimiento = null;
 
 function mostrarCarrito() {
   const carrito = leerCarrito();
@@ -16,13 +14,12 @@ function mostrarCarrito() {
 
   for (const item of carrito) {
     const pizza = menu.find(p => p.id === item.pizzaId);
-    if (!pizza) continue;   // si la pizza ya no existe en el menú, la salteamos
+    if (!pizza) continue;
 
     total += pizza.precio * item.cantidad;
-
     filas += `
       <div class="cart-row">
-        <strong>${pizza.nombre}</strong>
+        <strong>${escaparHtml(pizza.nombre)}</strong>
         <small>${item.cantidad} x ${formatearPrecio(pizza.precio)}</small>
         <div class="cart-actions">
           <button type="button" aria-label="Quitar una unidad" data-quitar="${pizza.id}">−</button>
@@ -32,7 +29,7 @@ function mostrarCarrito() {
       </div>`;
   }
 
-  if (filas === '') {
+  if (!filas) {
     filas = '<p class="empty-state">Todavia no elegiste pizzas.<br><a href="index.html#menu">Ir al catalogo →</a></p>';
   }
 
@@ -40,11 +37,8 @@ function mostrarCarrito() {
   obtener('items-carrito').innerHTML = filas;
   obtener('contador-carrito').textContent = cantidad;
   obtener('total-carrito').textContent = formatearPrecio(total);
+  obtener('boton-confirmar').disabled = cantidad === 0 || clienteActual === null;
 
-  // Para confirmar hace falta tener pizzas Y haber guardado los datos del cliente.
-  obtener('boton-confirmar').disabled = cantidad === 0 || clienteId === null;
-
-  // Botones − y + de cada fila
   document.querySelectorAll('[data-quitar]').forEach(boton => {
     boton.addEventListener('click', () => cambiarYMostrar(Number(boton.dataset.quitar), -1));
   });
@@ -59,29 +53,70 @@ function cambiarYMostrar(pizzaId, diferencia) {
   mostrarCarrito();
 }
 
-// ---------- Paso 1: guardar los datos del cliente ----------
+function mostrarEstadoSesion(cliente) {
+  clienteActual = cliente;
+  obtener('formularios-cuenta').hidden = cliente !== null;
+  obtener('sesion-activa').hidden = cliente === null;
+  obtener('cliente-actual').textContent = cliente
+    ? `Sesión iniciada como ${cliente.nombre} (${cliente.email}).`
+    : '';
+  mostrarCarrito();
+}
 
 obtener('formulario-cliente').addEventListener('submit', async evento => {
-  evento.preventDefault();   // evita que la página se recargue
+  evento.preventDefault();
   const aviso = obtener('resultado-cliente');
-  mostrarMensaje(aviso, 'Guardando tus datos...', true);
+  mostrarMensaje(aviso, 'Creando tu cuenta...', true);
 
   try {
-    const cliente = await llamarApi('/clientes', 'POST', {
+    const cliente = await llamarApi('/sesion/registro', 'POST', {
       nombre: obtener('cliente-nombre').value.trim(),
+      email: obtener('cliente-email').value.trim(),
+      password: obtener('cliente-password').value,
       telefono: obtener('cliente-telefono').value.trim(),
       direccion: obtener('cliente-direccion').value.trim()
     });
 
-    clienteId = cliente.id;
-    mostrarMensaje(aviso, 'Cliente #' + cliente.id + ' listo. Ya podes confirmar el pedido.', true);
-    mostrarCarrito();
+    mostrarEstadoSesion(cliente);
+    mostrarMensaje(aviso, 'Cuenta creada. Ya podes confirmar tu pedido.', true);
+    await cargarMisPedidos();
   } catch (error) {
     mostrarMensaje(aviso, error.message, false);
   }
 });
 
-// ---------- Paso 2: confirmar el pedido ----------
+obtener('formulario-login').addEventListener('submit', async evento => {
+  evento.preventDefault();
+  const aviso = obtener('resultado-cliente');
+  mostrarMensaje(aviso, 'Iniciando sesión...', true);
+
+  try {
+    const cliente = await llamarApi('/sesion/login', 'POST', {
+      email: obtener('login-email').value.trim(),
+      password: obtener('login-password').value
+    });
+
+    mostrarEstadoSesion(cliente);
+    mostrarMensaje(aviso, 'Sesión iniciada correctamente.', true);
+    obtener('formulario-login').reset();
+    await cargarMisPedidos();
+  } catch (error) {
+    mostrarMensaje(aviso, error.message, false);
+  }
+});
+
+obtener('boton-cerrar-sesion').addEventListener('click', async () => {
+  const aviso = obtener('resultado-cliente');
+  try {
+    await llamarApi('/sesion/cerrar', 'POST');
+    mostrarEstadoSesion(null);
+    obtener('mis-pedidos').innerHTML =
+      '<p class="empty-state">Iniciá sesión para ver tus pedidos.</p>';
+    mostrarMensaje(aviso, 'Sesión cerrada.', true);
+  } catch (error) {
+    mostrarMensaje(aviso, error.message, false);
+  }
+});
 
 obtener('boton-confirmar').addEventListener('click', async () => {
   const aviso = obtener('resultado-pedido');
@@ -89,44 +124,73 @@ obtener('boton-confirmar').addEventListener('click', async () => {
 
   try {
     const pedido = await llamarApi('/pedidos', 'POST', {
-      clienteId: clienteId,
       items: leerCarrito()
     });
 
-    mostrarMensaje(aviso, 'Pedido #' + pedido.id + ' recibido. Estado: ' + nombreDelEstado(pedido.estado) + '.', true);
-
-    // El pedido ya se envió: vaciamos el carrito y mostramos el seguimiento.
+    mostrarMensaje(
+      aviso,
+      `Pedido #${pedido.id} recibido. Estado: ${nombreDelEstado(pedido.estado)}.`,
+      true);
     guardarCarrito([]);
     actualizarContadorNav();
     mostrarCarrito();
 
     obtener('numero-pedido').value = pedido.id;
     mostrarSeguimiento(pedido);
+    iniciarSeguimiento(pedido.id);
+    await cargarMisPedidos();
     obtener('seguimiento').scrollIntoView({ behavior: 'smooth', block: 'start' });
   } catch (error) {
     mostrarMensaje(aviso, error.message, false);
   }
 });
 
-// ---------- Seguimiento de un pedido ----------
-
 function nombreDelEstado(numero) {
   const nombres = ['Espera de confirmacion', 'En preparacion', 'En viaje', 'Entregado'];
   return nombres[numero] || 'Estado desconocido';
 }
 
+function nombreDelEstadoPedido(pedido) {
+  if (pedido.conError) {
+    return 'Con error';
+  }
+  if (pedido.estado === 0) {
+    return pedido.confirmadoPorAdmin
+      ? 'Confirmado; esperando Cocina'
+      : 'Pendiente de confirmacion del administrador';
+  }
+  return nombreDelEstado(pedido.estado);
+}
+
 function mostrarSeguimiento(pedido) {
   const caja = obtener('resultado-seguimiento');
-  const estado = nombreDelEstado(pedido.estado);
-
-  let detalle = 'Pedido #' + pedido.id + ' · ' + formatearPrecio(pedido.total);
-  if (pedido.conError) {
-    detalle = 'Problema: ' + pedido.ultimoError;
-  }
-
-  const icono = pedido.conError ? '!' : '✓';
-  caja.innerHTML = `<span class="tracking-icon">${icono}</span><span><strong>${estado}</strong>${detalle}</span>`;
+  const estado = nombreDelEstadoPedido(pedido);
+  const detalle = pedido.conError
+    ? 'Problema: ' + pedido.ultimoError
+    : 'Pedido #' + pedido.id + ' · ' + formatearPrecio(pedido.total);
+  caja.innerHTML = `<span class="tracking-icon">${pedido.conError ? '!' : '✓'}</span><span><strong>${escaparHtml(estado)}</strong>${escaparHtml(detalle)}</span>`;
   caja.classList.toggle('con-problema', pedido.conError);
+}
+
+async function actualizarPedidoEnSeguimiento() {
+  if (pedidoEnSeguimiento === null) return;
+  try {
+    const pedido = await llamarApi('/pedidos/' + pedidoEnSeguimiento);
+    mostrarSeguimiento(pedido);
+    await cargarMisPedidos();
+    if (pedido.estado === 3 || pedido.conError) {
+      clearInterval(intervaloSeguimiento);
+      intervaloSeguimiento = null;
+    }
+  } catch (error) {
+    console.warn('No se pudo actualizar el seguimiento del pedido:', error.message);
+  }
+}
+
+function iniciarSeguimiento(pedidoId) {
+  pedidoEnSeguimiento = pedidoId;
+  clearInterval(intervaloSeguimiento);
+  intervaloSeguimiento = setInterval(actualizarPedidoEnSeguimiento, 2000);
 }
 
 obtener('formulario-seguimiento').addEventListener('submit', async evento => {
@@ -139,13 +203,12 @@ obtener('formulario-seguimiento').addEventListener('submit', async evento => {
     const numero = Number(obtener('numero-pedido').value);
     const pedido = await llamarApi('/pedidos/' + numero);
     mostrarSeguimiento(pedido);
+    iniciarSeguimiento(pedido.id);
   } catch (error) {
     caja.innerHTML = '<span class="tracking-icon">!</span><span></span>';
     caja.lastElementChild.textContent = error.message;
   }
 });
-
-// ---------- Buscar un cliente por su número ----------
 
 obtener('formulario-buscar-cliente').addEventListener('submit', async evento => {
   evento.preventDefault();
@@ -160,23 +223,79 @@ obtener('formulario-buscar-cliente').addEventListener('submit', async evento => 
   }
 });
 
-// ---------- Inicio ----------
+async function cargarMisPedidos() {
+  const contenedor = obtener('mis-pedidos');
+  if (!clienteActual) {
+    contenedor.innerHTML =
+      '<p class="empty-state">Iniciá sesión para ver tus pedidos.</p>';
+    return;
+  }
+
+  try {
+    const pedidos = await llamarApi('/pedidos/mios');
+    if (!pedidos.length) {
+      contenedor.innerHTML =
+        '<p class="empty-state">Todavia no tenés pizzas pedidas.</p>';
+      return;
+    }
+
+    contenedor.innerHTML = pedidos.map(pedido => `
+      <article class="order-history-card">
+        <h3>Pedido #${pedido.id} · ${escaparHtml(nombreDelEstadoPedido(pedido))}</h3>
+        ${pedido.items.map(item => `
+          <div class="order-history-item">
+            <strong>${escaparHtml(item.nombrePizza)} × ${item.cantidad}</strong>
+            <span>Pedido: ${escaparHtml(formatearFecha(item.fechaHoraPedido))}</span>
+            <span>Entrega estimada: ${escaparHtml(formatearFecha(item.fechaHoraEntregaEstimada))}</span>
+          </div>`).join('')}
+        <p>Total: <strong>${formatearPrecio(pedido.total)}</strong></p>
+        ${pedido.conError ? `<p class="form-result">${escaparHtml(pedido.ultimoError || 'Hubo un problema con el pedido.')}</p>` : ''}
+      </article>`).join('');
+  } catch (error) {
+    contenedor.innerHTML =
+      `<p class="empty-state">${escaparHtml(error.message)}</p>`;
+  }
+}
+
+function formatearFecha(valor) {
+  return new Intl.DateTimeFormat('es-AR', {
+    dateStyle: 'short',
+    timeStyle: 'short'
+  }).format(new Date(valor));
+}
+
+function escaparHtml(valor) {
+  return String(valor ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#039;');
+}
 
 async function iniciar() {
   try {
     menu = await llamarApi('/pizzas');
   } catch (error) {
-    obtener('items-carrito').innerHTML =
-      '<p class="empty-state">No pudimos cargar el menu: ' + error.message + '</p>';
+    obtener('items-carrito').textContent = 'No pudimos cargar el menu: ' + error.message;
     return;
   }
 
-  // Sacamos del carrito las pizzas que ya no existan en el menú.
-  const carritoValido = leerCarrito().filter(item => menu.some(p => p.id === item.pizzaId));
+  const carritoValido = leerCarrito().filter(
+    item => menu.some(pizza => pizza.id === item.pizzaId));
   guardarCarrito(carritoValido);
-
   actualizarContadorNav();
   mostrarCarrito();
+
+  try {
+    mostrarEstadoSesion(await llamarApi('/sesion/actual'));
+    await cargarMisPedidos();
+  } catch (error) {
+    mostrarEstadoSesion(null);
+    if (error.status !== 401) {
+      mostrarMensaje(obtener('resultado-cliente'), error.message, false);
+    }
+  }
 }
 
 iniciar();

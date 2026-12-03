@@ -108,6 +108,7 @@ async function llamarApi(
     method: metodo,
 
     cache: 'no-store',
+    credentials: 'same-origin',
 
     headers: {
       'Content-Type': 'application/json'
@@ -164,23 +165,24 @@ async function llamarApi(
   if (!respuesta.ok) {
 
 
-    if (
-      cuerpo &&
-      cuerpo.mensaje
-    ) {
+    const mensaje =
+      cuerpo?.mensaje ||
+      cuerpo?.title ||
+      Object.values(cuerpo?.errors || {}).flat()[0];
 
-      throw new Error(
-        cuerpo.mensaje
-      );
+    if (mensaje) {
+      const error = new Error(mensaje);
+      error.status = respuesta.status;
+      throw error;
 
     }
 
 
-    throw new Error(
-      'No se pudo completar la operacion (' +
-      respuesta.status +
-      ').'
+    const error = new Error(
+      'No se pudo completar la operacion (' + respuesta.status + ').'
     );
+    error.status = respuesta.status;
+    throw error;
 
   }
 

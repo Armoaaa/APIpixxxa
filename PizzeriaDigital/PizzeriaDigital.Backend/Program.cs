@@ -1,10 +1,36 @@
+using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.Identity;
 using PizzeriaDigital.Backend.Repositorios;
 using PizzeriaDigital.Backend.Servicios;
 using PizzeriaDigital.Shared.Configuracion;
+using PizzeriaDigital.Shared.Models;
 
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddControllers();
+builder.Services
+    .AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
+    .AddCookie(opciones =>
+    {
+        opciones.LoginPath = "/pedido.html";
+        opciones.AccessDeniedPath = "/index.html";
+        opciones.ExpireTimeSpan = TimeSpan.FromMinutes(60);
+        opciones.Cookie.HttpOnly = true;
+        opciones.Cookie.SameSite = SameSiteMode.Lax;
+        opciones.Cookie.SecurePolicy = CookieSecurePolicy.SameAsRequest;
+        opciones.Events.OnRedirectToLogin = contexto =>
+        {
+            contexto.Response.StatusCode = StatusCodes.Status401Unauthorized;
+            return Task.CompletedTask;
+        };
+        opciones.Events.OnRedirectToAccessDenied = contexto =>
+        {
+            contexto.Response.StatusCode = StatusCodes.Status403Forbidden;
+            return Task.CompletedTask;
+        };
+    });
+builder.Services.AddAuthorization();
+builder.Services.AddSingleton<IPasswordHasher<Cliente>, PasswordHasher<Cliente>>();
 
 builder.Services.AddEndpointsApiExplorer();
 
@@ -30,6 +56,8 @@ var app = builder.Build();
 
 app.UseDefaultFiles();
 app.UseStaticFiles();
+app.UseAuthentication();
+app.UseAuthorization();
 
 app.UseSwagger();
 
